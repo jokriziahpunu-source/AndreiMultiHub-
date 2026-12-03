@@ -1,6 +1,6 @@
 --[[
     PAUL HUB [BLOX FRUITS]
-    Version: v1.0
+    Version: v1.6 (COMET Only)
     Theme: Red Monga
 ]]
 
@@ -12,7 +12,7 @@ getgenv().PaulHubRunning = true
 
 local CFG = {
     Name    = "PAUL HUB [BLOX]",
-    Version = "v1.0",
+    Version = "v1.6",
     Accent  = Color3.fromRGB(255, 40, 40), -- Red Monga
     BG      = Color3.fromRGB(20, 10, 10),  -- Dark Red/Black
     Panel   = Color3.fromRGB(10, 5, 5), 
@@ -26,12 +26,7 @@ local HUB_SCRIPTS = {
     {
         tab = "Keyless",
         scripts = {
-            { name = "[Keyless] Ravz Hub", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Redz-Hub/refs/heads/main/Ravz/v3.luau" },
-            { name = "[Keyless] Flen Hub", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Fluent/refs/heads/main/Flen/v3.luau" },
-            { name = "[Keyless] Plasma", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Arcylic/refs/heads/main/Plasma/v3.luau" },
-            { name = "[Keyless] Simple Hub", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Fluent/refs/heads/main/Simple/v3.luau" },
-            { name = "[Keyless] Banana Cat", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Banana/refs/heads/main/Banana/load.luau" },
-            { name = "[Keyless] Gavz Hub", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Redz-Hub/refs/heads/main/Gavz/v1.1.luau" },
+            { name = "[Keyless] COMET", url = "https://raw.githubusercontent.com/bloxfruitsnokey/Arcylic/refs/heads/main/Comet/v5.luau" },
         },
     },
 }
@@ -95,15 +90,13 @@ create("TextLabel", {
     Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
 })
 
--- MINIMIZE BUTTON (-)
 local minBtn = create("TextButton", { Parent = header, Position = UDim2.new(1, -70, 0, 8), Size = UDim2.new(0, 30, 0, 20), BackgroundColor3 = CFG.Button, Text = "-", TextColor3 = CFG.Text, Font = Enum.Font.GothamBold, TextSize = 20, BorderSizePixel = 0 })
 create("UICorner", { CornerRadius = UDim.new(0, 4), Parent = minBtn })
-minBtn.MouseButton1Click:Connect(function() main.Visible = false end) -- Hide only
+minBtn.MouseButton1Click:Connect(function() main.Visible = false end)
 
--- CLOSE BUTTON (X)
 local closeBtn = create("TextButton", { Parent = header, Position = UDim2.new(1, -35, 0, 8), Size = UDim2.new(0, 30, 0, 20), BackgroundColor3 = CFG.Button, Text = "X", TextColor3 = CFG.Text, Font = Enum.Font.GothamBold, TextSize = 14, BorderSizePixel = 0 })
 create("UICorner", { CornerRadius = UDim.new(0, 4), Parent = closeBtn })
-closeBtn.MouseButton1Click:Connect(function() main.Visible = false end) -- Hide only
+closeBtn.MouseButton1Click:Connect(function() main.Visible = false end)
 
 -- Drag Main Window
 local dragMain, startMain, posMain
@@ -120,35 +113,6 @@ UIS.InputChanged:Connect(function(input)
 end)
 UIS.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragMain = false end end)
 
--- FLOATING ICON (DRAGGABLE)
-local icon = create("TextButton", {
-    Parent = gui, Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0, 20, 0.5, -30), 
-    BackgroundColor3 = Color3.fromRGB(0, 0, 0), Text = "PAUL\nHUB", TextColor3 = Color3.fromRGB(255, 255, 255),
-    Font = Enum.Font.GothamBold, TextSize = 12, TextWrapped = true, BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 100, Active = true
-})
-create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = icon }) 
-create("UIStroke", { Color = CFG.Accent, Thickness = 2, Parent = icon })
-
-local dragIcon, startIcon, posIcon, iconMoved
-icon.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragIcon, iconMoved, startIcon, posIcon = true, false, input.Position, icon.Position
-    end
-end)
-UIS.InputChanged:Connect(function(input)
-    if dragIcon and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local d = input.Position - startIcon
-        if math.abs(d.X) > 3 or math.abs(d.Y) > 3 then iconMoved = true end
-        icon.Position = UDim2.new(posIcon.X.Scale, posIcon.X.Offset + d.X, posIcon.Y.Scale, posIcon.Y.Offset + d.Y)
-    end
-end)
-UIS.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragIcon = false end end)
-
-icon.MouseButton1Click:Connect(function()
-    if iconMoved then return end 
-    main.Visible = not main.Visible 
-end)
-
 -- SIDEBAR
 local sidebarWidth = 110
 local sidebar = create("Frame", { Parent = main, Position = UDim2.new(0, 0, 0, 36), Size = UDim2.new(0, sidebarWidth, 1, -36), BackgroundColor3 = CFG.Panel, BorderSizePixel = 0 })
@@ -164,9 +128,13 @@ for i, name in ipairs(TAB_NAMES) do
     tabButtons[i] = btn
 end
 
+-- Discord Link
 local discordBtn = create("TextButton", { Parent = sidebar, Size = UDim2.new(1, -16, 0, 34), Position = UDim2.new(0, 8, 1, -44), BackgroundColor3 = CFG.Button, Text = "Join Discord", TextColor3 = CFG.Text, Font = Enum.Font.GothamBold, TextSize = 11, BorderSizePixel = 0 })
 create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = discordBtn })
-discordBtn.MouseButton1Click:Connect(function() if setclipboard then setclipboard("https://discord.gg/Ukw8abnmH") end game.StarterGui:SetCore("SendNotification", {Title="Discord"; Text="Link Copied!"; Duration=2}) end)
+discordBtn.MouseButton1Click:Connect(function() 
+    if setclipboard then setclipboard("https://discord.gg/VwVYsHYFa") end 
+    game.StarterGui:SetCore("SendNotification", {Title="Discord"; Text="Link Copied!"; Duration=2}) 
+end)
 
 local content = create("Frame", { Parent = contentFrame, Position = UDim2.new(0, 10, 0, 10), Size = UDim2.new(1, -20, 1, -20), BackgroundTransparency = 1 })
 create("UIListLayout", { Parent = content, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Top })
@@ -198,9 +166,13 @@ end
 
 local function renderKeyless()
     clearContent()
-    makeHeader("Available Scripts")
-    for _, s in ipairs(HUB_SCRIPTS[1].scripts) do
-        makeButton(s.name, function() runScript(s.name, s.url) end)
+    makeHeader("Blox Fruits Scripts")
+    if #HUB_SCRIPTS[1].scripts == 0 then
+        makeButton("Wala pang script dito...", function() end)
+    else
+        for _, s in ipairs(HUB_SCRIPTS[1].scripts) do
+            makeButton(s.name, function() runScript(s.name, s.url) end)
+        end
     end
 end
 
@@ -209,7 +181,7 @@ local function renderMisc()
     makeHeader("Character Mods")
     
     -- SPEED ROW
-    local spdFrame = create("Frame", { Parent = content, Size = UDim2.new(1, 0, 0, 35), BackgroundTransparency = 1 })
+    local spdFrame = create("Frame", { Parent = content, Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1 })
     local spdLabel = create("TextLabel", { Parent = spdFrame, Size = UDim2.new(0.25, 0, 1, 0), BackgroundColor3 = CFG.Button, Text = "Speed", TextColor3 = CFG.Text, Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0 })
     create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = spdLabel })
     
@@ -233,7 +205,7 @@ local function renderMisc()
     end)
 
     -- JUMP ROW
-    local jmpFrame = create("Frame", { Parent = content, Size = UDim2.new(1, 0, 0, 35), BackgroundTransparency = 1 })
+    local jmpFrame = create("Frame", { Parent = content, Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1 })
     local jmpLabel = create("TextLabel", { Parent = jmpFrame, Size = UDim2.new(0.25, 0, 1, 0), BackgroundColor3 = CFG.Button, Text = "Jump", TextColor3 = CFG.Text, Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0 })
     create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = jmpLabel })
     
@@ -290,6 +262,35 @@ RunService.Heartbeat:Connect(function()
             if State.JumpEnabled then hum.UseJumpPower = true; if hum.JumpPower ~= State.JumpValue then hum.JumpPower = State.JumpValue end end
         end
     end
+end)
+
+-- FLOATING ICON
+local icon = create("TextButton", {
+    Parent = gui, Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0, 20, 0.5, -30), 
+    BackgroundColor3 = Color3.fromRGB(0, 0, 0), Text = "PAUL\nHUB", TextColor3 = CFG.Accent,
+    Font = Enum.Font.GothamBlack, TextSize = 13, TextWrapped = true, BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 100, Active = true
+})
+create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = icon }) 
+create("UIStroke", { Color = CFG.Accent, Thickness = 2, Parent = icon })
+
+local dragIcon, startIcon, posIcon, iconMoved
+icon.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragIcon, iconMoved, startIcon, posIcon = true, false, input.Position, icon.Position
+    end
+end)
+UIS.InputChanged:Connect(function(input)
+    if dragIcon and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - startIcon
+        if math.abs(d.X) > 3 or math.abs(d.Y) > 3 then iconMoved = true end
+        icon.Position = UDim2.new(posIcon.X.Scale, posIcon.X.Offset + d.X, posIcon.Y.Scale, posIcon.Y.Offset + d.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragIcon = false end end)
+
+icon.MouseButton1Click:Connect(function()
+    if iconMoved then return end 
+    main.Visible = not main.Visible 
 end)
 
 showTab(1)
