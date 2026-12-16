@@ -10,7 +10,6 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
-local VirtualInputManager = game:GetService("VirtualInputManager")
 local player = Players.LocalPlayer
 
 local CONFIG = {
@@ -46,6 +45,8 @@ local M = {
 	rarityCount = nil,
 	statusLbl = nil,
 	rebuildGrid = nil,
+	runningEquip = false,
+	runningGrow = false,
 }
 
 local conns = M.conns
@@ -220,146 +221,31 @@ local function waitWithCancel(shouldContinue, delaySec)
 	end
 end
 
--- ===== Equip Best =====
-task.spawn(function()
-	while State.Alive do
+-- ===== ValueHat-style Equip Best Pet loop =====
+local function runEquipBestPetLoop()
+	if M.runningEquip then return end
+	M.runningEquip = true
+	while State.EquipBest and State.Alive do
 		pcall(function()
-			if State.EquipBest then
-				invokeRemote("PetAction", "PenBest")
-				waitWithCancel(function() return State.EquipBest and State.Alive end, CONFIG.EquipBestDelay)
-			else
-				task.wait(0.2)
-			end
+			invokeRemote("PetAction", "PenBest")
 		end)
-		task.wait(0.05)
+		waitWithCancel(function() return State.EquipBest and State.Alive end, CONFIG.EquipBestDelay)
 	end
-end)
-
--- ===== Auto Fly / Grow Wings =====
-local FLY_WORDS = {"paper plane", "plane", "fly", "glide", "flap", "takeoff", "take off", "launch", "wings", "molt"}
-local FLY_REMOTE_NAMES = {"Flap", "Fly", "Glide", "FlapWings", "WingBoost", "StartFlight", "Takeoff", "FlyUp", "Boost", "Molt", "Wing"}
-
-local flyCache = { prompt = nil, t = 0 }
-local buttonCache = { btn = nil, t = 0 }
-local CACHE_TTL = 2
-
-local function matchesFly(str)
-	local low = tostring(str or ""):lower()
-	for _, k in ipairs(FLY_WORDS) do
-		if low:find(k, 1, true) then return true end
-	end
-	return false
+	M.runningEquip = false
 end
 
-local function isFlying()
-	local fs = flightState()
-	return fs == "Flying" or fs == "Exhausted" or fs == "Falling" or fs == "Gliding"
-end
-
-local function findFlyPrompt()
-	local now = os.clock()
-	if flyCache.prompt and flyCache.prompt.Parent and now - flyCache.t < CACHE_TTL then
-		return flyCache.prompt
-	end
-	flyCache.prompt = nil
-	flyCache.t = now
-
-	for _, d in ipairs(workspace:GetDescendants()) do
-		if d:IsA("ProximityPrompt") and d.Enabled then
-			local pname = d.Parent and d.Parent.Name or ""
-			local txt = (d.ActionText or "") .. " " .. (d.ObjectText or "") .. " " .. d.Name .. " " .. pname
-			if matchesFly(txt) then
-				flyCache.prompt = d
-				return d
-			end
-		end
-	end
-	return nil
-end
-
-local function findFlyButton()
-	local now = os.clock()
-	if buttonCache.btn and buttonCache.btn.Parent and buttonCache.btn.Visible and now - buttonCache.t < CACHE_TTL then
-		return buttonCache.btn
-	end
-	buttonCache.btn = nil
-	buttonCache.t = now
-
-	local pg = player:FindFirstChild("PlayerGui")
-	if not pg then return nil end
-	for _, d in ipairs(pg:GetDescendants()) do
-		if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
-			local lbl = d:FindFirstChildWhichIsA("TextLabel")
-			local txt = tostring(d.Text or "") .. " " .. d.Name .. " " .. (lbl and lbl.Text or "")
-			if matchesFly(txt) then
-				buttonCache.btn = d
-				return d
-			end
-		end
-	end
-	return nil
-end
-
-local function fireFlyRemotes()
-	if not Remotes then return false end
-	local fired = false
-	for _, r in ipairs(Remotes:GetChildren()) do
-		local hit = false
-		for _, n in ipairs(FLY_REMOTE_NAMES) do
-			if r.Name:lower() == n:lower() then hit = true break end
-		end
-		if hit then
-			pcall(function()
-				if r:IsA("RemoteEvent") then
-					r:FireServer()
-				elseif r:IsA("RemoteFunction") then
-					r:InvokeServer()
-				end
-			end)
-			fired = true
-		end
-	end
-	return fired
-end
-
-task.spawn(function()
-	while State.Alive do
+-- ===== ValueHat-style Auto Grow Wings loop (just Molt every 1.0s) =====
+local function runAutoGrowWingsLoop()
+	if M.runningGrow then return end
+	M.runningGrow = true
+	while State.AutoGrow and State.Alive do
 		pcall(function()
-			if State.AutoGrow then
-				if isFlying() then
-					State.Status = "Flying..."
-					fireFlyRemotes()
-				else
-					local prompt = findFlyPrompt()
-					if prompt then
-						State.Status = "Launching Paper Plane..."
-						if typeof(fireproximityprompt) == "function" then
-							pcall(fireproximityprompt, prompt)
-						end
-						pcall(function()
-							VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-							task.wait(0.1)
-							VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-						end)
-					else
-						local btn = findFlyButton()
-						if btn then
-							State.Status = "Pressing Paper Plane..."
-							pcall(function() btn.MouseButton1Click:Fire() end)
-						else
-							State.Status = "Looking for Paper Plane..."
-						end
-						fireFlyRemotes()
-					end
-				end
-				waitWithCancel(function() return State.AutoGrow and State.Alive end, CONFIG.GrowWingsDelay)
-			else
-				task.wait(0.2)
-			end
+			fireRemote("Molt")
 		end)
-		task.wait(0.05)
+		waitWithCancel(function() return State.AutoGrow and State.Alive end, CONFIG.GrowWingsDelay)
 	end
-end)
+	M.runningGrow = false
+end
 
 local function rarityOf(species)
 	local s = Config and Config.Species and Config.Species[species]
@@ -594,7 +480,7 @@ task.spawn(function()
 	end
 end)
 
--- ===== Colors: WHITE inside, LIGHT BLUE edge, dark readable text =====
+-- ===== Colors: WHITE inside, LIGHT BLUE edge =====
 local COL = {
 	bg = Color3.fromRGB(255, 255, 255),
 	side = Color3.fromRGB(245, 250, 255),
@@ -756,7 +642,7 @@ local function addPin(row)
 	return pin
 end
 
-local function rowToggle(parent, title, desc, stateKey, order)
+local function rowToggle(parent, title, desc, stateKey, order, onChanged)
 	local row = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = COL.row,
 		BorderSizePixel = 0, LayoutOrder = order,
@@ -799,6 +685,7 @@ local function rowToggle(parent, title, desc, stateKey, order)
 		State[stateKey] = not State[stateKey]
 		render()
 		print("[Paul Hub] " .. title .. ": " .. tostring(State[stateKey]))
+		if onChanged then pcall(onChanged, State[stateKey]) end
 	end)
 	render()
 	registerRow(row, title)
@@ -1116,8 +1003,12 @@ buildUI = function()
 	rowToggle(left, "Auto Catch", "Catches wild pets matching checked rarities", "AutoCatch", lorder())
 
 	makeSection(right, "Wings & Equip", rorder())
-	rowToggle(right, "Equip Best Pet", "Equips your best pet every few seconds", "EquipBest", rorder())
-	rowToggle(right, "Auto Grow Wings", "Launches Paper Plane & auto-flaps", "AutoGrow", rorder())
+	rowToggle(right, "Equip Best Pet", "Equips your best pet every few seconds", "EquipBest", rorder(), function(on)
+		if on then task.spawn(runEquipBestPetLoop) end
+	end)
+	rowToggle(right, "Auto Grow Wings", "Fires Molt every 1 second", "AutoGrow", rorder(), function(on)
+		if on then task.spawn(runAutoGrowWingsLoop) end
+	end)
 
 	-- PETS / RARITY PAGE
 	local petScroll = new("ScrollingFrame", {
