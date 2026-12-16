@@ -211,7 +211,7 @@ local function upgradeLoop()
 	end)
 end
 
--- ===== colors (dark blue bg, white text, light blue edge) =====
+-- ===== colors =====
 local COL = {
 	bg = Color3.fromRGB(10, 18, 36),
 	side = Color3.fromRGB(7, 13, 28),
@@ -290,29 +290,26 @@ local function drag(handle, target)
 	end))
 end
 
+-- LOGO: light inside, dark edge, readable "P"; text "Paul Hub" sa tabi puti
 local function makeLogo(parent, size)
 	local b = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = COL.blue,
+		BackgroundColor3 = Color3.fromRGB(224, 242, 254),
 		BorderSizePixel = 0,
 	}, parent)
 	corner(b, math.floor(size / 2))
-	pcall(function()
-		local g = Instance.new("UIGradient")
-		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
-			ColorSequenceKeypoint.new(1, COL.deep),
-		})
-		g.Rotation = 135
-		g.Parent = b
-	end)
+	local s = Instance.new("UIStroke")
+	s.Color = COL.deep
+	s.Thickness = math.max(1.5, size * 0.12)
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = b
 	new("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Text = "P",
-		TextColor3 = COL.text,
+		TextColor3 = COL.deep,
 		Font = Enum.Font.GothamBlack,
-		TextSize = math.floor(size * 0.6),
+		TextSize = math.floor(size * 0.58),
 	}, b)
 	return b
 end
@@ -347,7 +344,6 @@ build = function()
 		pcall(function() M.gui:Destroy() end)
 	end
 
-	-- persistent connections (re-added each build)
 	track(LP.CharacterAdded:Connect(function()
 		task.wait(0.3)
 		applySpeed()
@@ -522,7 +518,6 @@ build = function()
 	lightStroke(main, 2, 0.05)
 	M.main = main
 
-	-- left light blue edge bar
 	local edgeBar = new("Frame", {
 		Size = UDim2.new(0, 3, 1, -16),
 		Position = UDim2.new(0, 0, 0, 8),
@@ -610,7 +605,6 @@ build = function()
 		showConfirm()
 	end))
 
-	-- sidebar
 	local side = new("Frame", {
 		Size = UDim2.new(0, 110, 1, -30),
 		Position = UDim2.new(0, 0, 0, 30),
@@ -864,7 +858,6 @@ build = function()
 	addToggle(farmPage, 0, "x2 Train", "Uses curl bubble boosts", "Train", trainLoop)
 	addToggle(farmPage, 44, "Upgrade All", "Buys the next trail upgrade", "Upgrade", upgradeLoop)
 
-	-- discord page
 	local dc = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 96),
 		BackgroundColor3 = COL.row,
