@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
 
 local DISCORD = "https://discord.gg/tqCbjr6Gs"
 local LP = Players.LocalPlayer
@@ -16,6 +17,13 @@ local LP = Players.LocalPlayer
 if _G.__PAULHUB_UNLOAD then
 	pcall(_G.__PAULHUB_UNLOAD)
 end
+
+_G.AntiAfk = true
+_G.Throw = _G.Throw or false
+_G.Equip = _G.Equip or false
+_G.Train = _G.Train or false
+_G.Upgrade = _G.Upgrade or false
+_G.FpsBoost = _G.FpsBoost or false
 
 local M = {
 	alive = true,
@@ -27,7 +35,7 @@ local M = {
 	building = false,
 }
 
-local targetSpeed = 16
+local targetSpeed = _G.Speed or 16
 local fpsSaved = nil
 local fpsSavedPost = {}
 
@@ -67,11 +75,6 @@ local function applySpeed()
 		hum.WalkSpeed = targetSpeed
 	end
 end
-
-track(LP.CharacterAdded:Connect(function()
-	task.wait(0.3)
-	applySpeed()
-end))
 
 -- ===== FPS Boost =====
 local function setFpsBoost(on)
@@ -208,6 +211,23 @@ local function upgradeLoop()
 	end)
 end
 
+-- ===== colors (dark blue bg, white text, light blue edge) =====
+local COL = {
+	bg = Color3.fromRGB(10, 18, 36),
+	side = Color3.fromRGB(7, 13, 28),
+	top = Color3.fromRGB(6, 11, 24),
+	row = Color3.fromRGB(16, 28, 54),
+	trackOff = Color3.fromRGB(30, 44, 76),
+	text = Color3.fromRGB(255, 255, 255),
+	dim = Color3.fromRGB(176, 196, 224),
+	lightBlue = Color3.fromRGB(125, 211, 252),
+	blue = Color3.fromRGB(56, 189, 248),
+	deep = Color3.fromRGB(37, 99, 235),
+	red = Color3.fromRGB(200, 60, 70),
+	green = Color3.fromRGB(74, 222, 128),
+	discord = Color3.fromRGB(88, 101, 242),
+}
+
 -- ===== ui helpers =====
 local function new(class, props, parent)
 	local o = Instance.new(class)
@@ -227,9 +247,9 @@ local function corner(o, r)
 	return c
 end
 
-local function blueStroke(o, thickness, transparency)
+local function lightStroke(o, thickness, transparency)
 	local s = Instance.new("UIStroke")
-	s.Color = Color3.fromRGB(56, 189, 248)
+	s.Color = COL.lightBlue
 	s.Thickness = thickness or 2
 	s.Transparency = transparency or 0
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -237,9 +257,9 @@ local function blueStroke(o, thickness, transparency)
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(125, 211, 252)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(56, 189, 248)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(37, 99, 235)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(125, 211, 252)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
 		})
 		g.Rotation = 135
 		g.Parent = s
@@ -273,15 +293,15 @@ end
 local function makeLogo(parent, size)
 	local b = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = Color3.fromRGB(37, 99, 235),
+		BackgroundColor3 = COL.blue,
 		BorderSizePixel = 0,
 	}, parent)
 	corner(b, math.floor(size / 2))
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(125, 211, 252)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(37, 99, 235)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+			ColorSequenceKeypoint.new(1, COL.deep),
 		})
 		g.Rotation = 135
 		g.Parent = b
@@ -290,7 +310,7 @@ local function makeLogo(parent, size)
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Text = "P",
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBlack,
 		TextSize = math.floor(size * 0.6),
 	}, b)
@@ -327,6 +347,20 @@ build = function()
 		pcall(function() M.gui:Destroy() end)
 	end
 
+	-- persistent connections (re-added each build)
+	track(LP.CharacterAdded:Connect(function()
+		task.wait(0.3)
+		applySpeed()
+	end))
+	track(LP.Idled:Connect(function()
+		if _G.AntiAfk then
+			pcall(function()
+				VirtualUser:CaptureController()
+				VirtualUser:ClickButton2(Vector2.new())
+			end)
+		end
+	end))
+
 	local gui = new("ScreenGui", {
 		Name = "PaulHub_Throw",
 		ResetOnSpawn = false,
@@ -341,7 +375,7 @@ build = function()
 
 	local W, H = 500, 300
 
-	-- confirmation dialog overlay
+	-- confirmation dialog
 	local confirmGui = new("Frame", {
 		Name = "ConfirmClose",
 		Size = UDim2.fromScale(1, 1),
@@ -355,19 +389,19 @@ build = function()
 	local confirmBox = new("Frame", {
 		Size = UDim2.fromOffset(300, 130),
 		Position = UDim2.new(0.5, -150, 0.5, -65),
-		BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+		BackgroundColor3 = COL.bg,
 		BorderSizePixel = 0,
 		ZIndex = 101,
 	}, confirmGui)
 	corner(confirmBox, 10)
-	blueStroke(confirmBox, 2, 0.05)
+	lightStroke(confirmBox, 2, 0.05)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 50),
 		Position = UDim2.new(0, 12, 0, 14),
 		BackgroundTransparency = 1,
 		Text = "Are you sure you want to close the script?",
-		TextColor3 = Color3.fromRGB(242, 242, 247),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamMedium,
 		TextSize = 13,
 		TextWrapped = true,
@@ -378,10 +412,10 @@ build = function()
 	local yesBtn = new("TextButton", {
 		Size = UDim2.fromOffset(110, 32),
 		Position = UDim2.new(0, 28, 1, -46),
-		BackgroundColor3 = Color3.fromRGB(200, 60, 70),
+		BackgroundColor3 = COL.red,
 		BorderSizePixel = 0,
 		Text = "Yes",
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		AutoButtonColor = false,
@@ -392,10 +426,10 @@ build = function()
 	local noBtn = new("TextButton", {
 		Size = UDim2.fromOffset(110, 32),
 		Position = UDim2.new(1, -138, 1, -46),
-		BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+		BackgroundColor3 = COL.trackOff,
 		BorderSizePixel = 0,
 		Text = "No",
-		TextColor3 = Color3.fromRGB(242, 242, 247),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		AutoButtonColor = false,
@@ -420,12 +454,12 @@ build = function()
 	local mini = new("Frame", {
 		Size = UDim2.fromOffset(170, 30),
 		Position = UDim2.new(0, 16, 0, 70),
-		BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+		BackgroundColor3 = COL.bg,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
 	corner(mini, 8)
-	blueStroke(mini, 1.5, 0.15)
+	lightStroke(mini, 1.5, 0.1)
 	M.mini = mini
 
 	local miniLogo = makeLogo(mini, 18)
@@ -436,7 +470,7 @@ build = function()
 		Position = UDim2.new(0, 28, 0, 0),
 		BackgroundTransparency = 1,
 		Text = "Paul Hub",
-		TextColor3 = Color3.fromRGB(74, 222, 128),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -445,10 +479,10 @@ build = function()
 	local miniRestore = new("TextButton", {
 		Size = UDim2.fromOffset(22, 20),
 		Position = UDim2.new(1, -48, 0.5, -10),
-		BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+		BackgroundColor3 = COL.trackOff,
 		BorderSizePixel = 0,
 		Text = "+",
-		TextColor3 = Color3.fromRGB(242, 242, 247),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 14,
 		AutoButtonColor = false,
@@ -458,10 +492,10 @@ build = function()
 	local miniClose = new("TextButton", {
 		Size = UDim2.fromOffset(22, 20),
 		Position = UDim2.new(1, -24, 0.5, -10),
-		BackgroundColor3 = Color3.fromRGB(200, 60, 70),
+		BackgroundColor3 = COL.red,
 		BorderSizePixel = 0,
 		Text = "x",
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		AutoButtonColor = false,
@@ -481,18 +515,18 @@ build = function()
 	local main = new("Frame", {
 		Size = UDim2.fromOffset(W, H),
 		Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
-		BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+		BackgroundColor3 = COL.bg,
 		BorderSizePixel = 0,
 	}, gui)
 	corner(main, 10)
-	blueStroke(main, 2, 0.05)
+	lightStroke(main, 2, 0.05)
 	M.main = main
 
-	-- left blue edge glow bar
+	-- left light blue edge bar
 	local edgeBar = new("Frame", {
 		Size = UDim2.new(0, 3, 1, -16),
 		Position = UDim2.new(0, 0, 0, 8),
-		BackgroundColor3 = Color3.fromRGB(56, 189, 248),
+		BackgroundColor3 = COL.lightBlue,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, main)
@@ -500,9 +534,9 @@ build = function()
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(125, 211, 252)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(56, 189, 248)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(37, 99, 235)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(125, 211, 252)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
 		})
 		g.Rotation = 90
 		g.Parent = edgeBar
@@ -510,7 +544,7 @@ build = function()
 
 	local topbar = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 30),
-		BackgroundColor3 = Color3.fromRGB(9, 9, 11),
+		BackgroundColor3 = COL.top,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 	}, main)
@@ -532,7 +566,7 @@ build = function()
 		Position = UDim2.new(0, 30, 0.5, -10),
 		BackgroundTransparency = 1,
 		Text = "Paul Hub",
-		TextColor3 = Color3.fromRGB(74, 222, 128),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBlack,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -542,10 +576,10 @@ build = function()
 	local minBtn = new("TextButton", {
 		Size = UDim2.fromOffset(22, 20),
 		Position = UDim2.new(1, -52, 0.5, -10),
-		BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+		BackgroundColor3 = COL.trackOff,
 		BorderSizePixel = 0,
 		Text = "-",
-		TextColor3 = Color3.fromRGB(242, 242, 247),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 16,
 		AutoButtonColor = false,
@@ -556,10 +590,10 @@ build = function()
 	local closeBtn = new("TextButton", {
 		Size = UDim2.fromOffset(22, 20),
 		Position = UDim2.new(1, -26, 0.5, -10),
-		BackgroundColor3 = Color3.fromRGB(200, 60, 70),
+		BackgroundColor3 = COL.red,
 		BorderSizePixel = 0,
 		Text = "x",
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		AutoButtonColor = false,
@@ -580,7 +614,7 @@ build = function()
 	local side = new("Frame", {
 		Size = UDim2.new(0, 110, 1, -30),
 		Position = UDim2.new(0, 0, 0, 30),
-		BackgroundColor3 = Color3.fromRGB(11, 11, 13),
+		BackgroundColor3 = COL.side,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 	}, main)
@@ -588,15 +622,15 @@ build = function()
 	local divider = new("Frame", {
 		Size = UDim2.new(0, 2, 1, -8),
 		Position = UDim2.new(1, -1, 0, 4),
-		BackgroundColor3 = Color3.fromRGB(56, 189, 248),
+		BackgroundColor3 = COL.lightBlue,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, side)
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 189, 248)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(37, 99, 235)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
 		})
 		g.Rotation = 90
 		g.Parent = divider
@@ -608,10 +642,10 @@ build = function()
 		local btn = new("TextButton", {
 			Size = UDim2.new(1, -10, 0, 28),
 			Position = UDim2.new(0, 5, 0, y),
-			BackgroundColor3 = Color3.fromRGB(11, 11, 13),
+			BackgroundColor3 = COL.side,
 			BorderSizePixel = 0,
 			Text = "  " .. label,
-			TextColor3 = Color3.fromRGB(150, 150, 162),
+			TextColor3 = COL.dim,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -636,8 +670,8 @@ build = function()
 			end
 			for k, b in pairs(tabBtns) do
 				local on = (k == key)
-				b.BackgroundColor3 = on and Color3.fromRGB(28, 28, 34) or Color3.fromRGB(11, 11, 13)
-				b.TextColor3 = on and Color3.fromRGB(242, 242, 247) or Color3.fromRGB(150, 150, 162)
+				b.BackgroundColor3 = on and COL.row or COL.side
+				b.TextColor3 = on and COL.text or COL.dim
 			end
 		end)
 		return page
@@ -651,7 +685,7 @@ build = function()
 		local row = new("Frame", {
 			Size = UDim2.new(1, 0, 0, 38),
 			Position = UDim2.new(0, 0, 0, y),
-			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundColor3 = COL.row,
 			BorderSizePixel = 0,
 			ZIndex = 5,
 		}, page)
@@ -662,7 +696,7 @@ build = function()
 			Position = UDim2.new(0, 10, 0, 4),
 			BackgroundTransparency = 1,
 			Text = title,
-			TextColor3 = Color3.fromRGB(242, 242, 247),
+			TextColor3 = COL.text,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -674,7 +708,7 @@ build = function()
 			Position = UDim2.new(0, 10, 0, 20),
 			BackgroundTransparency = 1,
 			Text = desc,
-			TextColor3 = Color3.fromRGB(150, 150, 162),
+			TextColor3 = COL.dim,
 			Font = Enum.Font.Gotham,
 			TextSize = 9,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -684,7 +718,7 @@ build = function()
 		local trackBtn = new("TextButton", {
 			Size = UDim2.fromOffset(34, 18),
 			Position = UDim2.new(1, -44, 0.5, -9),
-			BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+			BackgroundColor3 = COL.trackOff,
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
@@ -695,7 +729,7 @@ build = function()
 		local knob = new("Frame", {
 			Size = UDim2.fromOffset(12, 12),
 			Position = UDim2.new(0, 3, 0.5, -6),
-			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundColor3 = COL.text,
 			BorderSizePixel = 0,
 			ZIndex = 7,
 		}, trackBtn)
@@ -704,7 +738,7 @@ build = function()
 		local on = getState and getState() or (_G[key] == true)
 		local function render()
 			TweenService:Create(trackBtn, TweenInfo.new(0.15), {
-				BackgroundColor3 = on and Color3.fromRGB(56, 189, 248) or Color3.fromRGB(28, 28, 34),
+				BackgroundColor3 = on and COL.blue or COL.trackOff,
 			}):Play()
 			TweenService:Create(knob, TweenInfo.new(0.15), {
 				Position = on and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6),
@@ -728,7 +762,7 @@ build = function()
 		local row = new("Frame", {
 			Size = UDim2.new(1, 0, 0, 44),
 			Position = UDim2.new(0, 0, 0, y),
-			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundColor3 = COL.row,
 			BorderSizePixel = 0,
 			ZIndex = 5,
 		}, page)
@@ -739,7 +773,7 @@ build = function()
 			Position = UDim2.new(0, 10, 0, 4),
 			BackgroundTransparency = 1,
 			Text = title,
-			TextColor3 = Color3.fromRGB(242, 242, 247),
+			TextColor3 = COL.text,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -751,7 +785,7 @@ build = function()
 			Position = UDim2.new(1, -58, 0, 4),
 			BackgroundTransparency = 1,
 			Text = tostring(defaultV),
-			TextColor3 = Color3.fromRGB(125, 211, 252),
+			TextColor3 = COL.lightBlue,
 			Font = Enum.Font.GothamBold,
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Right,
@@ -761,7 +795,7 @@ build = function()
 		local bar = new("Frame", {
 			Size = UDim2.new(1, -20, 0, 6),
 			Position = UDim2.new(0, 10, 0, 28),
-			BackgroundColor3 = Color3.fromRGB(40, 40, 48),
+			BackgroundColor3 = COL.trackOff,
 			BorderSizePixel = 0,
 			ZIndex = 6,
 		}, row)
@@ -769,7 +803,7 @@ build = function()
 
 		local fill = new("Frame", {
 			Size = UDim2.new((defaultV - minV) / (maxV - minV), 0, 1, 0),
-			BackgroundColor3 = Color3.fromRGB(56, 189, 248),
+			BackgroundColor3 = COL.blue,
 			BorderSizePixel = 0,
 			ZIndex = 7,
 		}, bar)
@@ -823,6 +857,9 @@ build = function()
 		_G.Speed = v
 		applySpeed()
 	end)
+	addToggle(mainPage, 180, "Anti AFK", "Prevents idle kick", "AntiAfk", nil, function()
+		return _G.AntiAfk == true
+	end)
 
 	addToggle(farmPage, 0, "x2 Train", "Uses curl bubble boosts", "Train", trainLoop)
 	addToggle(farmPage, 44, "Upgrade All", "Buys the next trail upgrade", "Upgrade", upgradeLoop)
@@ -830,7 +867,7 @@ build = function()
 	-- discord page
 	local dc = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 96),
-		BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+		BackgroundColor3 = COL.row,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, discordPage)
@@ -841,7 +878,7 @@ build = function()
 		Position = UDim2.new(0, 10, 0, 8),
 		BackgroundTransparency = 1,
 		Text = "Join our Discord",
-		TextColor3 = Color3.fromRGB(242, 242, 247),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -853,7 +890,7 @@ build = function()
 		Position = UDim2.new(0, 10, 0, 30),
 		BackgroundTransparency = 1,
 		Text = DISCORD,
-		TextColor3 = Color3.fromRGB(125, 211, 252),
+		TextColor3 = COL.lightBlue,
 		Font = Enum.Font.GothamMedium,
 		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -863,10 +900,10 @@ build = function()
 	local copyBtn = new("TextButton", {
 		Size = UDim2.fromOffset(140, 28),
 		Position = UDim2.new(0, 10, 0, 56),
-		BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+		BackgroundColor3 = COL.discord,
 		BorderSizePixel = 0,
 		Text = "Copy Discord Link",
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextColor3 = COL.text,
 		Font = Enum.Font.GothamBold,
 		TextSize = 11,
 		AutoButtonColor = false,
@@ -886,8 +923,8 @@ build = function()
 		end
 	end)
 
-	tabBtns.main.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
-	tabBtns.main.TextColor3 = Color3.fromRGB(242, 242, 247)
+	tabBtns.main.BackgroundColor3 = COL.row
+	tabBtns.main.TextColor3 = COL.text
 	pages.main.Visible = true
 
 	M.building = false
@@ -911,6 +948,7 @@ unload = function()
 	_G.Train = false
 	_G.Upgrade = false
 	_G.FpsBoost = false
+	_G.AntiAfk = false
 	_G.__PAULHUB_UNLOAD = nil
 end
 
