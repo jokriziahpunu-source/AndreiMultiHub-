@@ -208,7 +208,7 @@ local function upgradeLoop()
 	end)
 end
 
--- ===== colors (dark blue theme) =====
+-- ===== colors =====
 local COL = {
 	bg = Color3.fromRGB(10, 16, 32),
 	side = Color3.fromRGB(8, 12, 26),
@@ -220,6 +220,7 @@ local COL = {
 	lightBlue = Color3.fromRGB(125, 211, 252),
 	blue = Color3.fromRGB(56, 189, 248),
 	deep = Color3.fromRGB(37, 99, 235),
+	navy = Color3.fromRGB(14, 44, 112),
 	red = Color3.fromRGB(200, 60, 70),
 	discord = Color3.fromRGB(88, 101, 242),
 }
@@ -264,88 +265,113 @@ local function lightStroke(o, thickness, transparency)
 	return s
 end
 
-local function drag(handle, target)
+local function drag(handle, target, onClick)
 	handle.Active = true
-	local on, p0, i0 = false, nil, nil
+	local on, moved, p0, i0 = false, false, nil, nil
 	track(handle.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
 			on = true
+			moved = false
 			p0 = target.Position
 			i0 = i.Position
 			i.Changed:Connect(function()
-				if i.UserInputState == Enum.UserInputState.End then on = false end
+				if i.UserInputState == Enum.UserInputState.End then
+					on = false
+					if onClick and not moved then pcall(onClick) end
+				end
 			end)
 		end
 	end))
 	track(UserInputService.InputChanged:Connect(function(i)
 		if on and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
 			local d = i.Position - i0
+			if math.abs(d.X) > 4 or math.abs(d.Y) > 4 then moved = true end
 			target.Position = UDim2.new(p0.X.Scale, p0.X.Offset + d.X, p0.Y.Scale, p0.Y.Offset + d.Y)
 		end
 	end))
 end
 
-local function startNeon(glow, st)
-	task.spawn(function()
-		local ti = TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		while M.alive and glow and glow.Parent do
-			TweenService:Create(glow, ti, { BackgroundTransparency = 0.35 }):Play()
-			if st then TweenService:Create(st, ti, { Transparency = 0.1 }):Play() end
-			task.wait(1)
-			if not (glow and glow.Parent) then break end
-			TweenService:Create(glow, ti, { BackgroundTransparency = 0.75 }):Play()
-			if st then TweenService:Create(st, ti, { Transparency = 0.65 }):Play() end
-			task.wait(1)
-		end
-	end)
-end
-
+-- LOGO: dark blue inside, light blue rotating edge + glow, white PH
 local function makeLogo(parent, size)
-	local b = new("Frame", {
+	local root = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = Color3.fromRGB(224, 242, 254),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, parent)
-	corner(b, math.floor(size / 2))
-	local st = stroke(b, COL.deep, math.max(1.5, size * 0.12), 0)
-	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
+	-- rotating light blue glow behind
 	local glow = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(size * 1.7, size * 1.7),
-		BackgroundColor3 = COL.blue,
+		Size = UDim2.fromOffset(size * 1.45, size * 1.45),
+		BackgroundColor3 = COL.lightBlue,
 		BackgroundTransparency = 0.55,
 		BorderSizePixel = 0,
 		ZIndex = 0,
-	}, b)
-	corner(glow, math.floor((size * 1.7) / 2))
+	}, root)
+	corner(glow, math.floor(size * 1.45 / 2))
 
+	local gg = Instance.new("UIGradient")
+	gg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(56, 189, 248)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(37, 99, 235)),
+	})
+	gg.Parent = glow
+	TweenService:Create(gg, TweenInfo.new(2, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
+
+	-- dark blue circle
+	local b = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = COL.navy,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, root)
+	corner(b, math.floor(size / 2))
+
+	-- light blue rotating edge
+	local ring = Instance.new("UIStroke")
+	ring.Color = COL.lightBlue
+	ring.Thickness = math.max(1.5, size * 0.12)
+	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	ring.Parent = b
+
+	local rg = Instance.new("UIGradient")
+	rg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(56, 189, 248)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 230, 253)),
+	})
+	rg.Rotation = 0
+	rg.Parent = ring
+	TweenService:Create(rg, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
+
+	-- PH text
+	new("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "PH",
+		TextColor3 = COL.text,
+		Font = Enum.Font.GothamBlack,
+		TextSize = math.floor(size * 0.48),
+		ZIndex = 3,
+	}, b)
+
+	-- scale pulse
 	local sc = Instance.new("UIScale")
-	sc.Parent = b
+	sc.Parent = root
 	task.spawn(function()
 		local ti = TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		while M.alive and b and b.Parent do
+		while M.alive and root and root.Parent do
 			TweenService:Create(sc, ti, { Scale = 1.06 }):Play()
 			task.wait(1)
-			if not (b and b.Parent) then break end
+			if not (root and root.Parent) then break end
 			TweenService:Create(sc, ti, { Scale = 1 }):Play()
 			task.wait(1)
 		end
 	end)
 
-	new("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = "P",
-		TextColor3 = COL.deep,
-		Font = Enum.Font.GothamBlack,
-		TextSize = math.floor(size * 0.58),
-		ZIndex = 2,
-	}, b)
-
-	startNeon(glow, st)
-	return b
+	return root
 end
 
 local function mount(g)
@@ -651,37 +677,47 @@ build = function()
 
 	-- mini pill
 	local mini = new("Frame", {
-		Size = UDim2.fromOffset(180, 30), Position = UDim2.new(0, 16, 0, 70),
+		Size = UDim2.fromOffset(190, 32), Position = UDim2.new(0, 16, 0, 70),
 		BackgroundColor3 = COL.bg, BorderSizePixel = 0, Visible = false,
 	}, gui)
 	corner(mini, 8)
 	lightStroke(mini, 1.5, 0.1)
 	M.mini = mini
-	local miniLogo = makeLogo(mini, 18)
-	miniLogo.Position = UDim2.new(0, 6, 0.5, -9)
-	local miniLabel = new("TextLabel", {
-		Size = UDim2.new(1, -56, 1, 0), Position = UDim2.new(0, 28, 0, 0), BackgroundTransparency = 1,
+
+	local miniDrag = new("Frame", {
+		Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1,
+	}, mini)
+
+	local miniLogo = makeLogo(mini, 20)
+	miniLogo.Position = UDim2.new(0, 6, 0.5, -10)
+
+	new("TextLabel", {
+		Size = UDim2.new(1, -34, 1, 0), Position = UDim2.new(0, 30, 0, 0), BackgroundTransparency = 1,
 		Text = "Paul Hub", TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
-	}, mini)
+	}, miniDrag)
+
 	local miniRestore = new("TextButton", {
-		Size = UDim2.fromOffset(22, 20), Position = UDim2.new(1, -50, 0.5, -10),
+		Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -52, 0.5, -11),
 		BackgroundColor3 = COL.trackOff, BorderSizePixel = 0, Text = "+",
 		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = false,
 	}, mini)
 	corner(miniRestore, 5)
 	local miniClose = new("TextButton", {
-		Size = UDim2.fromOffset(22, 20), Position = UDim2.new(1, -26, 0.5, -10),
+		Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -26, 0.5, -11),
 		BackgroundColor3 = COL.red, BorderSizePixel = 0, Text = "x",
 		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
 	}, mini)
 	corner(miniClose, 5)
-	track(miniRestore.MouseButton1Click:Connect(function()
-		M.main.Visible = true
+
+	local function restoreMain()
+		if M.main then M.main.Visible = true end
 		mini.Visible = false
-	end))
+	end
+
+	drag(miniDrag, mini, restoreMain)
+	track(miniRestore.MouseButton1Click:Connect(restoreMain))
 	track(miniClose.MouseButton1Click:Connect(showConfirm))
-	drag(miniLabel, mini)
 
 	-- main frame
 	local main = new("Frame", {
@@ -713,15 +749,15 @@ build = function()
 	end)
 
 	local sideHead = new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 }, side)
-	local headLogo = makeLogo(sideHead, 18)
-	headLogo.Position = UDim2.new(0, 10, 0.5, -9)
+	local headLogo = makeLogo(sideHead, 24)
+	headLogo.Position = UDim2.new(0, 8, 0.5, -12)
 	new("TextLabel", {
-		Size = UDim2.new(1, -36, 0, 16), Position = UDim2.new(0, 32, 0, 7), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -38, 0, 16), Position = UDim2.new(0, 36, 0, 7), BackgroundTransparency = 1,
 		Text = "THROW EGG", TextColor3 = COL.lightBlue, Font = Enum.Font.GothamBlack, TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
 	new("TextLabel", {
-		Size = UDim2.new(1, -36, 0, 12), Position = UDim2.new(0, 32, 0, 23), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -38, 0, 12), Position = UDim2.new(0, 36, 0, 23), BackgroundTransparency = 1,
 		Text = "INTO SPACE", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 8,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
@@ -829,7 +865,7 @@ build = function()
 	end))
 	track(closeBtn.MouseButton1Click:Connect(showConfirm))
 
-	-- ===== MAIN PAGE (2-column) =====
+	-- MAIN PAGE
 	local mainCols = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, mainPage)
 	local left = new("Frame", {
 		Size = UDim2.new(0.5, -5, 0, 0), Position = UDim2.new(0, 0, 0, 0),
@@ -874,12 +910,12 @@ build = function()
 		applySpeed()
 	end)
 
-	-- ===== FARM PAGE =====
+	-- FARM PAGE
 	local farmList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, farmPage)
-	local fl = new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, farmList)
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, farmList)
 	local fo = 0
 	local function forder() fo = fo + 1; return fo end
 
@@ -899,7 +935,7 @@ build = function()
 		applySpeed()
 	end)
 
-	-- ===== DISCORD PAGE =====
+	-- DISCORD PAGE
 	local dcList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -965,7 +1001,6 @@ build = function()
 		if ok and img and avatar and avatar.Parent then avatar.Image = img end
 	end)
 
-	-- search filter
 	track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 		local q = searchBox.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
 		for _, item in ipairs(M.rows) do
