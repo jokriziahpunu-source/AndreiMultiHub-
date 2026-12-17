@@ -12,6 +12,8 @@ local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 
 local DISCORD = "https://discord.gg/tqCbjr6Gs"
+local LOGO_ID = "86899147266689"
+local SHADER_URL = "https://rawscripts.net/raw/Total-Roblox-Drama-TRD-Halloween-Shaders-58604"
 local LP = Players.LocalPlayer
 
 if _G.__PAULHUB_UNLOAD then
@@ -44,8 +46,6 @@ local throwMode = "Lucky"
 local fpsSaved = nil
 local fpsSavedPost = {}
 
-local SHADER_URL = "https://rawscripts.net/raw/Total-Roblox-Drama-TRD-Halloween-Shaders-58604"
-
 local unload
 
 local function track(c)
@@ -75,7 +75,6 @@ local function fire(...)
 	end)
 end
 
--- ===== Speed =====
 local function applySpeed()
 	local ch = LP.Character
 	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
@@ -84,7 +83,6 @@ local function applySpeed()
 	end
 end
 
--- ===== FPS Boost =====
 local function setFpsBoost(on)
 	if on then
 		if not fpsSaved then
@@ -125,7 +123,6 @@ local function setFpsBoost(on)
 	end
 end
 
--- ===== game loops =====
 local function throwLoop()
 	if M.busy.throw then return end
 	M.busy.throw = true
@@ -213,7 +210,6 @@ local function upgradeLoop()
 	end)
 end
 
--- ===== Auto Claim Rewards / Index =====
 local CLAIM_WORDS = {"claim", "collect", "redeem", "receive"}
 local PANEL_WORDS_REWARD = {"reward", "daily", "quest", "mission", "milestone", "gift", "bonus", "login", "pass", "free"}
 local PANEL_WORDS_INDEX = {"index", "book", "dex", "collection", "album", "compendium", "discover", "pokedex"}
@@ -478,7 +474,6 @@ local function runClaimIndexLoop()
 	M.busy.claimIndex = false
 end
 
--- ===== colors (dark blue theme) =====
 local COL = {
 	bg = Color3.fromRGB(10, 16, 32),
 	side = Color3.fromRGB(8, 12, 26),
@@ -494,9 +489,12 @@ local COL = {
 	red = Color3.fromRGB(200, 60, 70),
 	discord = Color3.fromRGB(88, 101, 242),
 	green = Color3.fromRGB(74, 222, 128),
+	white = Color3.fromRGB(255, 255, 255),
+	silver = Color3.fromRGB(196, 208, 224),
+	silverHi = Color3.fromRGB(248, 252, 255),
+	silverLo = Color3.fromRGB(110, 128, 152),
 }
 
--- ===== helpers =====
 local function new(class, props, parent)
 	local o = Instance.new(class)
 	for k, v in pairs(props or {}) do o[k] = v end
@@ -527,7 +525,7 @@ local function lightStroke(o, thickness, transparency)
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(125, 211, 252)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
 		})
 		g.Rotation = 135
@@ -591,33 +589,39 @@ local function makeLogo(parent, size)
 
 	local b = new("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = COL.navy,
+		BackgroundColor3 = COL.white,
 		BorderSizePixel = 0,
 		ZIndex = 2,
+		ClipsDescendants = true,
 	}, root)
 	corner(b, math.floor(size / 2))
 
-	local ring = stroke(b, COL.lightBlue, math.max(1.5, size * 0.12), 0)
+	local ring = stroke(b, COL.lightBlue, math.max(1.8, size * 0.12), 0)
 	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	local rg = Instance.new("UIGradient")
 	rg.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(56, 189, 248)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(56, 189, 248)),
+		ColorSequenceKeypoint.new(0.8, Color3.fromRGB(255, 255, 255)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 230, 253)),
 	})
 	rg.Rotation = 0
 	rg.Parent = ring
 	TweenService:Create(rg, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
 
-	new("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
+	local img = new("ImageLabel", {
+		Size = UDim2.fromScale(1.1, 1.1),
+		Position = UDim2.fromScale(-0.05, -0.05),
 		BackgroundTransparency = 1,
-		Text = "PH",
-		TextColor3 = COL.text,
-		Font = Enum.Font.GothamBlack,
-		TextSize = math.floor(size * 0.48),
+		Image = "rbxthumb://type=Asset&id=" .. LOGO_ID .. "&w=150&h=150",
+		ScaleType = Enum.ScaleType.Crop,
+		ImageColor3 = Color3.fromRGB(255, 255, 255),
 		ZIndex = 3,
 	}, b)
+	local imgCorner = Instance.new("UICorner")
+	imgCorner.CornerRadius = UDim.new(1, 0)
+	imgCorner.Parent = img
 
 	local sc = Instance.new("UIScale")
 	sc.Parent = root
@@ -955,7 +959,7 @@ local function rowActionButton(parent, title, desc, order, onClick, btnText)
 
 	local btn = new("TextButton", {
 		Size = UDim2.fromOffset(80, 26), Position = UDim2.new(1, -90, 0.5, -13),
-		BackgroundColor3 = COL.blue, BorderSizePixel = 0, Text = btnText or "LOAD",
+		BackgroundColor3 = COL.blue, BorderSizePixel = 0, Text = btnText or "RUN",
 		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
 	}, row)
 	corner(btn, 6)
@@ -1063,11 +1067,11 @@ build = function()
 
 	local miniDrag = new("Frame", { Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1 }, mini)
 
-	local miniLogo = makeLogo(mini, 20)
-	miniLogo.Position = UDim2.new(0, 6, 0.5, -10)
+	local miniLogo = makeLogo(mini, 22)
+	miniLogo.Position = UDim2.new(0, 6, 0.5, -11)
 
 	new("TextLabel", {
-		Size = UDim2.new(1, -34, 1, 0), Position = UDim2.new(0, 30, 0, 0), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -36, 1, 0), Position = UDim2.new(0, 32, 0, 0), BackgroundTransparency = 1,
 		Text = "Paul Hub", TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, miniDrag)
@@ -1103,20 +1107,68 @@ build = function()
 	lightStroke(main, 1.5, 0.2)
 	M.main = main
 
+	-- SILVER SHINY EDGE BAR (thicker 6px, metallic gradient + bright sweep)
 	local edgeBar = new("Frame", {
-		Size = UDim2.new(0, 3, 1, -16), Position = UDim2.new(0, 0, 0, 8),
-		BackgroundColor3 = COL.lightBlue, BorderSizePixel = 0, ZIndex = 5,
+		Size = UDim2.new(0, 6, 1, -16), Position = UDim2.new(0, 0, 0, 8),
+		BackgroundColor3 = COL.silver, BorderSizePixel = 0, ZIndex = 5,
+		ClipsDescendants = true,
 	}, main)
-	corner(edgeBar, 2)
-	pcall(function()
-		local g = Instance.new("UIGradient")
-		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(125, 211, 252)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
-		})
-		g.Rotation = 90
-		g.Parent = edgeBar
+	corner(edgeBar, 3)
+
+	local edgeGrad = Instance.new("UIGradient")
+	edgeGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(245, 250, 255)),
+		ColorSequenceKeypoint.new(0.18, Color3.fromRGB(180, 196, 216)),
+		ColorSequenceKeypoint.new(0.38, Color3.fromRGB(240, 248, 255)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(120, 138, 162)),
+		ColorSequenceKeypoint.new(0.72, Color3.fromRGB(214, 226, 242)),
+		ColorSequenceKeypoint.new(0.88, Color3.fromRGB(160, 176, 198)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(245, 250, 255)),
+	})
+	edgeGrad.Rotation = 90
+	edgeGrad.Parent = edgeBar
+
+	-- bright center core (2px) for metallic silver look
+	new("Frame", {
+		Size = UDim2.new(0, 2, 1, 0), Position = UDim2.new(0.5, -1, 0, 0),
+		BackgroundColor3 = COL.white, BorderSizePixel = 0,
+		BackgroundTransparency = 0.2, ZIndex = 5,
+	}, edgeBar)
+
+	-- subtle inner edge highlight on the right
+	new("Frame", {
+		Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, -1, 0, 0),
+		BackgroundColor3 = Color3.fromRGB(210, 225, 245), BorderSizePixel = 0,
+		BackgroundTransparency = 0.55, ZIndex = 5,
+	}, edgeBar)
+
+	-- moving bright shine band
+	local edgeShine = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 80),
+		Position = UDim2.new(0, 0, 0, -90),
+		BackgroundColor3 = COL.white,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, edgeBar)
+	local shineGrad = Instance.new("UIGradient")
+	shineGrad.Rotation = 90
+	shineGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.42, 0.25),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(0.58, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	shineGrad.Parent = edgeShine
+
+	task.spawn(function()
+		while M.alive and edgeBar and edgeBar.Parent do
+			edgeShine.Position = UDim2.new(0, 0, 0, -90)
+			TweenService:Create(edgeShine, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+				Position = UDim2.new(0, 0, 0, 420),
+			}):Play()
+			task.wait(1.2)
+		end
 	end)
 
 	local side = new("Frame", {
@@ -1125,28 +1177,29 @@ build = function()
 	corner(side, 12)
 	local sDiv = new("Frame", {
 		Size = UDim2.new(0, 1.5, 1, -16), Position = UDim2.new(1, -1, 0, 8),
-		BackgroundColor3 = COL.blue, BorderSizePixel = 0,
+		BackgroundColor3 = COL.silver, BorderSizePixel = 0,
 	}, side)
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(200, 214, 232)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 158, 184)),
 		})
 		g.Rotation = 90
 		g.Parent = sDiv
 	end)
 
-	local sideHead = new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 }, side)
-	local headLogo = makeLogo(sideHead, 24)
-	headLogo.Position = UDim2.new(0, 8, 0.5, -12)
+	local sideHead = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1 }, side)
+	local headLogo = makeLogo(sideHead, 26)
+	headLogo.Position = UDim2.new(0, 8, 0.5, -13)
 	new("TextLabel", {
-		Size = UDim2.new(1, -38, 0, 16), Position = UDim2.new(0, 36, 0, 7), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -40, 0, 16), Position = UDim2.new(0, 38, 0, 8), BackgroundTransparency = 1,
 		Text = "THROW EGG", TextColor3 = COL.lightBlue, Font = Enum.Font.GothamBlack, TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
 	new("TextLabel", {
-		Size = UDim2.new(1, -38, 0, 12), Position = UDim2.new(0, 36, 0, 23), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -40, 0, 12), Position = UDim2.new(0, 38, 0, 24), BackgroundTransparency = 1,
 		Text = "INTO SPACE", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 8,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
@@ -1256,7 +1309,6 @@ build = function()
 	end))
 	track(closeBtn.MouseButton1Click:Connect(showConfirm))
 
-	-- MAIN PAGE
 	local mainCols = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, mainPage)
 	local left = new("Frame", {
 		Size = UDim2.new(0.5, -5, 0, 0), Position = UDim2.new(0, 0, 0, 0),
@@ -1301,7 +1353,6 @@ build = function()
 		applySpeed()
 	end)
 
-	-- FARM PAGE
 	local farmList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1335,7 +1386,6 @@ build = function()
 		applySpeed()
 	end)
 
-	-- SHADER PAGE
 	local shaderList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1390,7 +1440,6 @@ build = function()
 		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
 	}, shaderInfo)
 
-	-- DISCORD PAGE
 	local dcList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
