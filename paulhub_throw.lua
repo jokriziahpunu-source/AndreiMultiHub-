@@ -24,6 +24,8 @@ _G.Equip = _G.Equip or false
 _G.Train = _G.Train or false
 _G.Upgrade = _G.Upgrade or false
 _G.FpsBoost = _G.FpsBoost or false
+_G.ClaimRewards = _G.ClaimRewards or false
+_G.ClaimIndex = _G.ClaimIndex or false
 
 local M = {
 	alive = true,
@@ -34,12 +36,15 @@ local M = {
 	mini = nil,
 	building = false,
 	rows = {},
+	closeDropdown = nil,
 }
 
 local targetSpeed = _G.Speed or 16
 local throwMode = "Lucky"
 local fpsSaved = nil
 local fpsSavedPost = {}
+
+local SHADER_URL = "https://rawscripts.net/raw/Total-Roblox-Drama-TRD-Halloween-Shaders-58604"
 
 local unload
 
@@ -208,7 +213,272 @@ local function upgradeLoop()
 	end)
 end
 
--- ===== colors =====
+-- ===== Auto Claim Rewards / Index =====
+local CLAIM_WORDS = {"claim", "collect", "redeem", "receive"}
+local PANEL_WORDS_REWARD = {"reward", "daily", "quest", "mission", "milestone", "gift", "bonus", "login", "pass", "free"}
+local PANEL_WORDS_INDEX = {"index", "book", "dex", "collection", "album", "compendium", "discover", "pokedex"}
+
+local function getAllContainers()
+	local out = {}
+	local pg = LP:FindFirstChild("PlayerGui")
+	if pg then table.insert(out, pg) end
+	local ok, cg = pcall(function() return game:GetService("CoreGui") end)
+	if ok and cg then table.insert(out, cg) end
+	table.insert(out, workspace)
+	return out
+end
+
+local function instText(inst)
+	if not inst then return "" end
+	local parts = {}
+	if inst:IsA("TextButton") or inst:IsA("TextLabel") then
+		parts[#parts + 1] = inst.Text or ""
+	end
+	parts[#parts + 1] = inst.Name or ""
+	for _, c in ipairs(inst:GetChildren()) do
+		if c:IsA("TextLabel") then
+			parts[#parts + 1] = c.Text or ""
+		end
+	end
+	return table.concat(parts, " "):lower()
+end
+
+local function ancestryLower(inst, depth)
+	depth = depth or 8
+	local parts = {}
+	local cur = inst
+	for _ = 1, depth do
+		if not cur then break end
+		parts[#parts + 1] = cur.Name or ""
+		cur = cur.Parent
+	end
+	return table.concat(parts, " "):lower()
+end
+
+local function fireButton(btn)
+	pcall(function() btn.MouseButton1Click:Fire() end)
+	pcall(function() btn.Activated:Fire() end)
+end
+
+local function matchesList(text, words)
+	for _, w in ipairs(words) do
+		if text:find(w, 1, true) then return true end
+	end
+	return false
+end
+
+local function hasClaimText(txt)
+	for _, w in ipairs(CLAIM_WORDS) do
+		if txt:find(w, 1, true) then return true end
+	end
+	return false
+end
+
+local function panelWordsFor(mode)
+	return mode == "reward" and PANEL_WORDS_REWARD or PANEL_WORDS_INDEX
+end
+
+local function clickClaims(mode)
+	local clicked = 0
+	local pw = panelWordsFor(mode)
+	for _, container in ipairs(getAllContainers()) do
+		for _, d in ipairs(container:GetDescendants()) do
+			if d:IsA("TextButton") or d:IsA("ImageButton") then
+				local txt = instText(d)
+				if hasClaimText(txt) then
+					local anc = ancestryLower(d, 8)
+					if matchesList(anc, pw) then
+						fireButton(d)
+						clicked = clicked + 1
+						task.wait(0.02)
+					end
+				end
+			end
+		end
+	end
+	return clicked
+end
+
+local function hasPanelOpen(mode)
+	local pw = panelWordsFor(mode)
+	for _, container in ipairs(getAllContainers()) do
+		for _, d in ipairs(container:GetDescendants()) do
+			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
+				local txt = instText(d)
+				if hasClaimText(txt) then
+					local anc = ancestryLower(d, 8)
+					if matchesList(anc, pw) then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function openPanel(mode)
+	local pw = panelWordsFor(mode)
+	local opened = 0
+	for _, container in ipairs(getAllContainers()) do
+		for _, d in ipairs(container:GetDescendants()) do
+			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
+				local txt = instText(d)
+				if not hasClaimText(txt) and matchesList(txt, pw) then
+					fireButton(d)
+					opened = opened + 1
+					task.wait(0.05)
+				end
+			end
+		end
+	end
+	return opened
+end
+
+local REWARD_ACT_NAMES = {
+	"claimReward", "claimRewards", "claimAllRewards", "claimAll",
+	"claimDaily", "claimDailyReward", "claimLogin", "claimGift", "claimBonus",
+	"claimQuest", "claimQuests", "claimQuestReward",
+	"claimMilestone", "claimMilestones",
+}
+local INDEX_ACT_NAMES = {
+	"claimIndex", "claimAllIndex", "indexClaim", "claimBook", "claimDex",
+	"claimCollection", "claimDiscover", "claimPokedex", "claimCompendium",
+}
+local REWARD_REMOTE_WORDS = {"claimreward", "claim_reward", "rewardclaim", "claimdaily", "claimdailyreward", "claimgift", "claimquest", "claimmilestone"}
+local INDEX_REMOTE_WORDS = {"claimindex", "claim_index", "indexclaim", "claimbook", "claimdex", "claimcollection"}
+
+local actLastFired = {}
+local function tryFireActActions(names, minInterval)
+	minInterval = minInterval or 4
+	local a = getAct()
+	if not a then return false end
+	local now = os.clock()
+	local fired = false
+	for _, act in ipairs(names) do
+		if not actLastFired[act] or now - actLastFired[act] >= minInterval then
+			actLastFired[act] = now
+			pcall(function()
+				if a:IsA("RemoteEvent") then
+					a:FireServer(act)
+				elseif a:IsA("RemoteFunction") then
+					a:InvokeServer(act)
+				end
+			end)
+			fired = true
+		end
+	end
+	return fired
+end
+
+local function tryFireRemotesByKeyword(words, minInterval)
+	minInterval = minInterval or 4
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	if not rem then return false end
+	local now = os.clock()
+	local fired = false
+	for _, d in ipairs(rem:GetDescendants()) do
+		if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+			local nm = d.Name:lower()
+			for _, w in ipairs(words) do
+				if nm:find(w, 1, true) then
+					if not actLastFired[d] or now - actLastFired[d] >= minInterval then
+						actLastFired[d] = now
+						pcall(function()
+							if d:IsA("RemoteEvent") then
+								d:FireServer()
+							elseif d:IsA("RemoteFunction") then
+								d:InvokeServer()
+							end
+						end)
+						fired = true
+					end
+					break
+				end
+			end
+		end
+	end
+	return fired
+end
+
+local function tryPrompts(mode)
+	local pw = panelWordsFor(mode)
+	local fired = false
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("ProximityPrompt") and d.Enabled then
+			local own = ((d.ActionText or "") .. " " .. (d.ObjectText or "") .. " " .. d.Name):lower()
+			if hasClaimText(own) then
+				local p = d.Parent
+				local anc = p and ancestryLower(p, 6) or ""
+				if matchesList(anc, pw) and typeof(fireproximityprompt) == "function" then
+					pcall(fireproximityprompt, d)
+					fired = true
+				end
+			end
+		end
+	end
+	return fired
+end
+
+local function runClaimRewardsLoop()
+	if M.busy.claimRewards then return end
+	M.busy.claimRewards = true
+	local first = true
+	while _G.ClaimRewards and M.alive do
+		pcall(function()
+			local clicked = clickClaims("reward")
+			if clicked > 0 then
+				print("[Paul Hub] Claimed rewards:", clicked)
+			end
+			if first or not hasPanelOpen("reward") then
+				first = false
+				local opened = openPanel("reward")
+				if opened > 0 then
+					task.wait(0.35)
+					clicked = clickClaims("reward")
+					if clicked > 0 then
+						print("[Paul Hub] Claimed rewards after open:", clicked)
+					end
+				end
+			end
+			tryPrompts("reward")
+			tryFireActActions(REWARD_ACT_NAMES, 4)
+			tryFireRemotesByKeyword(REWARD_REMOTE_WORDS, 4)
+		end)
+		task.wait(1.5)
+	end
+	M.busy.claimRewards = false
+end
+
+local function runClaimIndexLoop()
+	if M.busy.claimIndex then return end
+	M.busy.claimIndex = true
+	local first = true
+	while _G.ClaimIndex and M.alive do
+		pcall(function()
+			local clicked = clickClaims("index")
+			if clicked > 0 then
+				print("[Paul Hub] Claimed index:", clicked)
+			end
+			if first or not hasPanelOpen("index") then
+				first = false
+				local opened = openPanel("index")
+				if opened > 0 then
+					task.wait(0.35)
+					clicked = clickClaims("index")
+					if clicked > 0 then
+						print("[Paul Hub] Claimed index after open:", clicked)
+					end
+				end
+			end
+			tryPrompts("index")
+			tryFireActActions(INDEX_ACT_NAMES, 4)
+			tryFireRemotesByKeyword(INDEX_REMOTE_WORDS, 4)
+		end)
+		task.wait(1.5)
+	end
+	M.busy.claimIndex = false
+end
+
+-- ===== colors (dark blue theme) =====
 local COL = {
 	bg = Color3.fromRGB(10, 16, 32),
 	side = Color3.fromRGB(8, 12, 26),
@@ -223,6 +493,7 @@ local COL = {
 	navy = Color3.fromRGB(14, 44, 112),
 	red = Color3.fromRGB(200, 60, 70),
 	discord = Color3.fromRGB(88, 101, 242),
+	green = Color3.fromRGB(74, 222, 128),
 }
 
 -- ===== helpers =====
@@ -235,7 +506,7 @@ end
 
 local function corner(o, r)
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r)
+	c.CornerRadius = (r == "full") and UDim.new(1, 0) or UDim.new(0, r)
 	c.Parent = o
 	return c
 end
@@ -291,7 +562,6 @@ local function drag(handle, target, onClick)
 	end))
 end
 
--- LOGO: dark blue inside, light blue rotating edge + glow, white PH
 local function makeLogo(parent, size)
 	local root = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
@@ -299,7 +569,6 @@ local function makeLogo(parent, size)
 		BorderSizePixel = 0,
 	}, parent)
 
-	-- rotating light blue glow behind
 	local glow = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -320,7 +589,6 @@ local function makeLogo(parent, size)
 	gg.Parent = glow
 	TweenService:Create(gg, TweenInfo.new(2, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
 
-	-- dark blue circle
 	local b = new("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = COL.navy,
@@ -329,13 +597,8 @@ local function makeLogo(parent, size)
 	}, root)
 	corner(b, math.floor(size / 2))
 
-	-- light blue rotating edge
-	local ring = Instance.new("UIStroke")
-	ring.Color = COL.lightBlue
-	ring.Thickness = math.max(1.5, size * 0.12)
+	local ring = stroke(b, COL.lightBlue, math.max(1.5, size * 0.12), 0)
 	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	ring.Parent = b
-
 	local rg = Instance.new("UIGradient")
 	rg.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
@@ -346,7 +609,6 @@ local function makeLogo(parent, size)
 	rg.Parent = ring
 	TweenService:Create(rg, TweenInfo.new(1.5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
 
-	-- PH text
 	new("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -357,7 +619,6 @@ local function makeLogo(parent, size)
 		ZIndex = 3,
 	}, b)
 
-	-- scale pulse
 	local sc = Instance.new("UIScale")
 	sc.Parent = root
 	task.spawn(function()
@@ -372,25 +633,6 @@ local function makeLogo(parent, size)
 	end)
 
 	return root
-end
-
-local function mount(g)
-	if syn and syn.protect_gui then pcall(syn.protect_gui, g) end
-	if gethui then
-		local ok, h = pcall(gethui)
-		if ok and h then
-			local ok2 = pcall(function() g.Parent = h end)
-			if ok2 and g.Parent then return true end
-		end
-	end
-	local ok3, pg = pcall(function()
-		return LP:FindFirstChild("PlayerGui") or LP:WaitForChild("PlayerGui", 5)
-	end)
-	if ok3 and pg then
-		local ok4 = pcall(function() g.Parent = pg end)
-		if ok4 and g.Parent then return true end
-	end
-	return false
 end
 
 local function makeSection(parent, title, order)
@@ -423,7 +665,7 @@ local function addPin(row)
 	return pin
 end
 
-local function rowToggle(parent, title, key, order, onToggle, getState)
+local function rowToggle(parent, title, desc, key, order, onToggle, getState)
 	local row = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = COL.row,
 		BorderSizePixel = 0, LayoutOrder = order,
@@ -432,9 +674,17 @@ local function rowToggle(parent, title, key, order, onToggle, getState)
 	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
 
 	new("TextLabel", {
-		Size = UDim2.new(1, -86, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
+		Size = UDim2.new(1, -86, 0, 16), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1,
 		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
+
+	if desc and desc ~= "" then
+		new("TextLabel", {
+			Size = UDim2.new(1, -86, 0, 12), Position = UDim2.new(0, 10, 0, 20), BackgroundTransparency = 1,
+			Text = desc, TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, row)
+	end
 
 	addPin(row)
 
@@ -490,24 +740,107 @@ local function rowSelect(parent, title, options, default, order, onChange)
 		Size = UDim2.new(1, -22, 1, 0), Position = UDim2.new(0, 8, 0, 0), BackgroundTransparency = 1,
 		Text = default or "Select...", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
 	}, btn)
-	new("TextLabel", {
+	local arrow = new("TextLabel", {
 		Size = UDim2.fromOffset(16, 26), Position = UDim2.new(1, -18, 0, 0), BackgroundTransparency = 1,
 		Text = "v", TextColor3 = COL.dim, Font = Enum.Font.GothamBold, TextSize = 10,
 	}, btn)
 
-	local idx = 0
-	btn.MouseButton1Click:Connect(function()
-		idx = idx % #options + 1
-		local v = options[idx]
-		txt.Text = v
-		txt.TextColor3 = COL.text
-		if onChange then pcall(onChange, v) end
-	end)
+	local popup = nil
+	local backdrop = nil
+	local function closePopup()
+		if popup and popup.Parent then popup:Destroy() end
+		if backdrop and backdrop.Parent then backdrop:Destroy() end
+		popup = nil
+		backdrop = nil
+		arrow.Text = "v"
+		if M.closeDropdown == closePopup then M.closeDropdown = nil end
+	end
+
+	local function openPopup()
+		if popup and popup.Parent then closePopup() return end
+		if M.closeDropdown then pcall(M.closeDropdown) end
+
+		local gui = M.gui
+		if not gui then return end
+
+		local absPos = btn.AbsolutePosition
+		local absSize = btn.AbsoluteSize
+		local itemH = 26
+		local listH = #options * itemH + 8
+
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 420)
+		local yPos = absPos.Y + absSize.Y + 4
+		if yPos + listH > vp.Y - 8 then
+			yPos = absPos.Y - listH - 4
+		end
+		if yPos < 8 then yPos = 8 end
+
+		backdrop = new("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 199,
+		}, gui)
+		backdrop.MouseButton1Click:Connect(closePopup)
+
+		local p = new("Frame", {
+			Size = UDim2.fromOffset(118, listH),
+			Position = UDim2.fromOffset(absPos.X, yPos),
+			BackgroundColor3 = COL.bg,
+			BorderSizePixel = 0,
+			ZIndex = 200,
+		}, gui)
+		corner(p, 8)
+		stroke(p, COL.lightBlue, 1.5, 0.1)
+
+		local list = new("ScrollingFrame", {
+			Size = UDim2.new(1, -8, 1, -8),
+			Position = UDim2.new(0, 4, 0, 4),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ScrollBarThickness = 2,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ZIndex = 201,
+		}, p)
+		new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+
+		local current = txt.Text
+		for i, opt in ipairs(options) do
+			local isSel = (opt == current)
+			local item = new("TextButton", {
+				Size = UDim2.new(1, 0, 0, 24),
+				BackgroundColor3 = isSel and COL.blue or COL.row,
+				BorderSizePixel = 0,
+				Text = opt,
+				TextColor3 = isSel and Color3.new(1, 1, 1) or COL.text,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 10,
+				AutoButtonColor = false,
+				LayoutOrder = i,
+				ZIndex = 202,
+			}, list)
+			corner(item, 5)
+			item.MouseButton1Click:Connect(function()
+				txt.Text = opt
+				txt.TextColor3 = COL.text
+				closePopup()
+				if onChange then pcall(onChange, opt) end
+			end)
+		end
+
+		popup = p
+		arrow.Text = "^"
+		M.closeDropdown = closePopup
+	end
+
+	btn.MouseButton1Click:Connect(openPopup)
 	registerRow(row, title)
 	return row
 end
 
-local function rowSlider(parent, title, minV, maxV, defV, unit, order, onChanged)
+local function addSlider(parent, title, minV, maxV, defV, unit, order, onChanged)
 	local row = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = COL.row,
 		BorderSizePixel = 0, LayoutOrder = order,
@@ -600,6 +933,40 @@ local function rowSlider(parent, title, minV, maxV, defV, unit, order, onChanged
 	return row
 end
 
+local function rowActionButton(parent, title, desc, order, onClick, btnText)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = COL.row,
+		BorderSizePixel = 0, LayoutOrder = order,
+	}, parent)
+	corner(row, 7)
+	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
+
+	new("TextLabel", {
+		Size = UDim2.new(1, -100, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
+		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	if desc and desc ~= "" then
+		new("TextLabel", {
+			Size = UDim2.new(1, -100, 0, 12), Position = UDim2.new(0, 10, 0, 22), BackgroundTransparency = 1,
+			Text = desc, TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, row)
+	end
+
+	local btn = new("TextButton", {
+		Size = UDim2.fromOffset(80, 26), Position = UDim2.new(1, -90, 0.5, -13),
+		BackgroundColor3 = COL.blue, BorderSizePixel = 0, Text = btnText or "LOAD",
+		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
+	}, row)
+	corner(btn, 6)
+
+	btn.MouseButton1Click:Connect(function()
+		if onClick then pcall(onClick, btn) end
+	end)
+	registerRow(row, title)
+	return row, btn
+end
+
 local build
 
 build = function()
@@ -608,6 +975,27 @@ build = function()
 
 	dropConns()
 	if M.gui and M.gui.Parent then pcall(function() M.gui:Destroy() end) end
+
+	local function hostGui(name)
+		local g = Instance.new("ScreenGui")
+		g.Name = name
+		g.ResetOnSpawn = false
+		g.IgnoreGuiInset = true
+		g.DisplayOrder = 999
+		if syn and syn.protect_gui then pcall(syn.protect_gui, g) end
+		if gethui then
+			local ok, h = pcall(gethui)
+			if ok and h then
+				local ok2 = pcall(function() g.Parent = h end)
+				if ok2 and g.Parent then return g end
+			end
+		end
+		pcall(function() g.Parent = game:GetService("CoreGui") end)
+		if not g.Parent then
+			g.Parent = LP:WaitForChild("PlayerGui", 5) or LP
+		end
+		return g
+	end
 
 	track(LP.CharacterAdded:Connect(function()
 		task.wait(0.3)
@@ -622,16 +1010,7 @@ build = function()
 		end
 	end))
 
-	local gui = new("ScreenGui", {
-		Name = "PaulHub_Throw",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		DisplayOrder = 999,
-	})
-	if not mount(gui) then
-		M.building = false
-		error("cannot mount gui")
-	end
+	local gui = hostGui("PaulHub_Throw")
 	M.gui = gui
 
 	local cam = workspace.CurrentCamera
@@ -639,14 +1018,13 @@ build = function()
 	local W = math.clamp(math.floor(vp.X * 0.86), 540, 680)
 	local H = math.clamp(math.floor(vp.Y * 0.72), 320, 390)
 
-	-- confirm close
 	local confirmGui = new("Frame", {
 		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-		BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 100,
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 300,
 	}, gui)
 	local confirmBox = new("Frame", {
 		Size = UDim2.fromOffset(310, 136), Position = UDim2.new(0.5, -155, 0.5, -68),
-		BackgroundColor3 = COL.bg, BorderSizePixel = 0, ZIndex = 101,
+		BackgroundColor3 = COL.bg, BorderSizePixel = 0, ZIndex = 301,
 	}, confirmGui)
 	corner(confirmBox, 10)
 	lightStroke(confirmBox, 2, 0.05)
@@ -655,19 +1033,19 @@ build = function()
 		Size = UDim2.new(1, -24, 0, 52), Position = UDim2.new(0, 12, 0, 16),
 		BackgroundTransparency = 1, Text = "Are you sure you want to close the script?",
 		TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 13,
-		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 102,
+		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 302,
 	}, confirmBox)
 
 	local yesBtn = new("TextButton", {
 		Size = UDim2.fromOffset(115, 32), Position = UDim2.new(0, 28, 1, -46),
 		BackgroundColor3 = COL.red, BorderSizePixel = 0, Text = "Yes",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 102,
+		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 302,
 	}, confirmBox)
 	corner(yesBtn, 6)
 	local noBtn = new("TextButton", {
 		Size = UDim2.fromOffset(115, 32), Position = UDim2.new(1, -143, 1, -46),
 		BackgroundColor3 = COL.trackOff, BorderSizePixel = 0, Text = "No",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 102,
+		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 302,
 	}, confirmBox)
 	corner(noBtn, 6)
 
@@ -675,7 +1053,6 @@ build = function()
 	track(noBtn.MouseButton1Click:Connect(function() confirmGui.Visible = false end))
 	track(yesBtn.MouseButton1Click:Connect(function() confirmGui.Visible = false; unload() end))
 
-	-- mini pill
 	local mini = new("Frame", {
 		Size = UDim2.fromOffset(190, 32), Position = UDim2.new(0, 16, 0, 70),
 		BackgroundColor3 = COL.bg, BorderSizePixel = 0, Visible = false,
@@ -684,9 +1061,7 @@ build = function()
 	lightStroke(mini, 1.5, 0.1)
 	M.mini = mini
 
-	local miniDrag = new("Frame", {
-		Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1,
-	}, mini)
+	local miniDrag = new("Frame", { Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1 }, mini)
 
 	local miniLogo = makeLogo(mini, 20)
 	miniLogo.Position = UDim2.new(0, 6, 0.5, -10)
@@ -719,7 +1094,6 @@ build = function()
 	track(miniRestore.MouseButton1Click:Connect(restoreMain))
 	track(miniClose.MouseButton1Click:Connect(showConfirm))
 
-	-- main frame
 	local main = new("Frame", {
 		Size = UDim2.fromOffset(W, H),
 		Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
@@ -729,7 +1103,22 @@ build = function()
 	lightStroke(main, 1.5, 0.2)
 	M.main = main
 
-	-- sidebar
+	local edgeBar = new("Frame", {
+		Size = UDim2.new(0, 3, 1, -16), Position = UDim2.new(0, 0, 0, 8),
+		BackgroundColor3 = COL.lightBlue, BorderSizePixel = 0, ZIndex = 5,
+	}, main)
+	corner(edgeBar, 2)
+	pcall(function()
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(125, 211, 252)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
+		})
+		g.Rotation = 90
+		g.Parent = edgeBar
+	end)
+
 	local side = new("Frame", {
 		Size = UDim2.new(0, 136, 1, 0), BackgroundColor3 = COL.side, BorderSizePixel = 0,
 	}, main)
@@ -765,6 +1154,7 @@ build = function()
 	local pages, tabBtns = {}, {}
 	local searchBox
 	local function selectTab(key)
+		if M.closeDropdown then pcall(M.closeDropdown) end
 		for k, p in pairs(pages) do p.Visible = (k == key) end
 		for k, b in pairs(tabBtns) do
 			local on = (k == key)
@@ -780,7 +1170,7 @@ build = function()
 	local function makeTab(key, icon, label, order)
 		local btn = new("TextButton", {
 			Size = UDim2.new(1, -16, 0, 32),
-			Position = UDim2.new(0, 8, 0, 46 + (order - 1) * 38),
+			Position = UDim2.new(0, 8, 0, 48 + (order - 1) * 38),
 			BackgroundColor3 = COL.row, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
 		}, side)
 		corner(btn, 6)
@@ -808,9 +1198,9 @@ build = function()
 
 	local mainPage = makeTab("main", "⌂", "MAIN", 1)
 	local farmPage = makeTab("farm", "🎮", "FARM", 2)
-	local discordPage = makeTab("discord", "★", "DISCORD", 3)
+	local shaderPage = makeTab("shader", "✦", "SHADER", 3)
+	local discordPage = makeTab("discord", "★", "DISCORD", 4)
 
-	-- topbar
 	local topbar = new("Frame", {
 		Size = UDim2.new(1, -136, 0, 36), Position = UDim2.new(0, 136, 0, 0),
 		BackgroundColor3 = COL.top, BorderSizePixel = 0,
@@ -860,6 +1250,7 @@ build = function()
 	corner(closeBtn, 5)
 
 	track(minBtn.MouseButton1Click:Connect(function()
+		if M.closeDropdown then pcall(M.closeDropdown) end
 		main.Visible = false
 		mini.Visible = true
 	end))
@@ -884,27 +1275,27 @@ build = function()
 	local function rorder() ro = ro + 1; return ro end
 
 	makeSection(left, "Daily / Throw", lorder())
-	rowToggle(left, "Auto Throw", "Throw", lorder(), throwLoop)
+	rowToggle(left, "Auto Throw", "Throws the egg into space", "Throw", lorder(), throwLoop)
 	rowSelect(left, "Throw Mode", { "Lucky", "Normal", "Fast" }, "Lucky", lorder(), function(v)
 		throwMode = v
 		print("[Paul Hub] Throw Mode:", v)
 	end)
 
 	makeSection(left, "Equip", lorder())
-	rowToggle(left, "Equip Best", "Equip", lorder(), equipLoop)
+	rowToggle(left, "Equip Best", "Equips your best pets", "Equip", lorder(), equipLoop)
 
 	makeSection(right, "Training", rorder())
-	rowToggle(right, "x2 Train", "Train", rorder(), trainLoop)
-	rowToggle(right, "Upgrade All", "Upgrade", rorder(), upgradeLoop)
+	rowToggle(right, "x2 Train", "Uses curl bubble boosts", "Train", rorder(), trainLoop)
+	rowToggle(right, "Upgrade All", "Buys the next trail upgrade", "Upgrade", rorder(), upgradeLoop)
 
 	makeSection(right, "Misc", rorder())
-	rowToggle(right, "FPS Boost", "FpsBoost", rorder(), function(v) setFpsBoost(v) end, function()
+	rowToggle(right, "FPS Boost", "Lower graphics + remove shadows", "FpsBoost", rorder(), function(v) setFpsBoost(v) end, function()
 		return _G.FpsBoost == true
 	end)
-	rowToggle(right, "Anti AFK", "AntiAfk", rorder(), nil, function()
+	rowToggle(right, "Anti AFK", "Prevents idle kick", "AntiAfk", rorder(), nil, function()
 		return _G.AntiAfk == true
 	end)
-	rowSlider(right, "Speed (16-100)", 16, 100, targetSpeed, "", rorder(), function(v)
+	addSlider(right, "Speed (16-100)", 16, 100, targetSpeed, "", rorder(), function(v)
 		targetSpeed = v
 		_G.Speed = v
 		applySpeed()
@@ -920,20 +1311,84 @@ build = function()
 	local function forder() fo = fo + 1; return fo end
 
 	makeSection(farmList, "Farm", forder())
-	rowToggle(farmList, "x2 Train", "Train", forder(), trainLoop)
-	rowToggle(farmList, "Upgrade All", "Upgrade", forder(), upgradeLoop)
+	rowToggle(farmList, "x2 Train", "Uses curl bubble boosts", "Train", forder(), trainLoop)
+	rowToggle(farmList, "Upgrade All", "Buys the next trail upgrade", "Upgrade", forder(), upgradeLoop)
+
+	makeSection(farmList, "Rewards", forder())
+	rowToggle(farmList, "Auto Claim Rewards", "Opens reward panel + claims all", "ClaimRewards", forder(), function(on)
+		if on then task.spawn(runClaimRewardsLoop) end
+	end)
+	rowToggle(farmList, "Auto Claim Index", "Opens index + claims all", "ClaimIndex", forder(), function(on)
+		if on then task.spawn(runClaimIndexLoop) end
+	end)
+
 	makeSection(farmList, "Utility", forder())
-	rowToggle(farmList, "FPS Boost", "FpsBoost", forder(), function(v) setFpsBoost(v) end, function()
+	rowToggle(farmList, "FPS Boost", "Lower graphics + remove shadows", "FpsBoost", forder(), function(v) setFpsBoost(v) end, function()
 		return _G.FpsBoost == true
 	end)
-	rowToggle(farmList, "Anti AFK", "AntiAfk", forder(), nil, function()
+	rowToggle(farmList, "Anti AFK", "Prevents idle kick", "AntiAfk", forder(), nil, function()
 		return _G.AntiAfk == true
 	end)
-	rowSlider(farmList, "Speed (16-100)", 16, 100, targetSpeed, "", forder(), function(v)
+	addSlider(farmList, "Speed (16-100)", 16, 100, targetSpeed, "", forder(), function(v)
 		targetSpeed = v
 		_G.Speed = v
 		applySpeed()
 	end)
+
+	-- SHADER PAGE
+	local shaderList = new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, shaderPage)
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, shaderList)
+	local so = 0
+	local function sorder() so = so + 1; return so end
+
+	makeSection(shaderList, "Shaders", sorder())
+
+	rowActionButton(shaderList, "TRD Halloween Shaders", "Loads Total Roblox Drama Halloween shader", sorder(), function(btn)
+		btn.Text = "Loading..."
+		btn.BackgroundColor3 = COL.deep
+		task.spawn(function()
+			local ok, err = pcall(function()
+				loadstring(game:HttpGet(SHADER_URL))()
+			end)
+			if btn and btn.Parent then
+				if ok then
+					btn.Text = "Loaded"
+					btn.BackgroundColor3 = COL.green
+					print("[Paul Hub] Shader loaded")
+				else
+					btn.Text = "Failed"
+					btn.BackgroundColor3 = COL.red
+					print("[Paul Hub] Shader failed:", err)
+				end
+			end
+			task.wait(1.5)
+			if btn and btn.Parent then
+				btn.Text = "LOAD"
+				btn.BackgroundColor3 = COL.blue
+			end
+		end)
+	end, "LOAD")
+
+	local shaderInfo = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = COL.row,
+		BorderSizePixel = 0, LayoutOrder = sorder(),
+	}, shaderList)
+	corner(shaderInfo, 7)
+	stroke(shaderInfo, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	new("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
+		Text = "Source: rawscripts.net", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, shaderInfo)
+	new("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 14), Position = UDim2.new(0, 10, 0, 22), BackgroundTransparency = 1,
+		Text = "Note: some shaders overwrite Lighting / post effects; toggle FPS Boost off if they conflict.",
+		TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+	}, shaderInfo)
 
 	-- DISCORD PAGE
 	local dcList = new("ScrollingFrame", {
@@ -1023,6 +1478,7 @@ unload = function()
 	M.gui, M.main, M.mini = nil, nil, nil
 	_G.Throw, _G.Equip, _G.Train, _G.Upgrade = false, false, false, false
 	_G.FpsBoost, _G.AntiAfk = false, false
+	_G.ClaimRewards, _G.ClaimIndex = false, false
 	_G.__PAULHUB_UNLOAD = nil
 end
 
