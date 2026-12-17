@@ -10,6 +10,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
 local player = Players.LocalPlayer
 
 local CONFIG = {
@@ -221,40 +223,19 @@ local function waitWithCancel(shouldContinue, delaySec)
 	end
 end
 
--- ===== ValueHat-style Equip Best Pet loop =====
-local function runEquipBestPetLoop()
-	if M.runningEquip then return end
-	M.runningEquip = true
-	while State.EquipBest and State.Alive do
-		pcall(function()
-			invokeRemote("PetAction", "PenBest")
-		end)
-		waitWithCancel(function() return State.EquipBest and State.Alive end, CONFIG.EquipBestDelay)
+local function getMoltRemote()
+	if Remotes then
+		local r = Remotes:FindFirstChild("Molt")
+		if r then return r end
 	end
-	M.runningEquip = false
-end
-
--- ===== ValueHat-style Auto Grow Wings loop (just Molt every 1.0s) =====
-local function runAutoGrowWingsLoop()
-	if M.runningGrow then return end
-	M.runningGrow = true
-	while State.AutoGrow and State.Alive do
-		pcall(function()
-			fireRemote("Molt")
-		end)
-		waitWithCancel(function() return State.AutoGrow and State.Alive end, CONFIG.GrowWingsDelay)
+	local gw = ReplicatedStorage:FindFirstChild("GrowWings")
+	local rem = gw and gw:FindFirstChild("Remotes")
+	local r = rem and rem:FindFirstChild("Molt")
+	if r then
+		Remotes = rem
+		return r
 	end
-	M.runningGrow = false
-end
-
-local function rarityOf(species)
-	local s = Config and Config.Species and Config.Species[species]
-	return (s and s.Rarity) or "Common"
-end
-local function isMutated(m) return m ~= nil and m ~= "" and m ~= "None" end
-local function petIncome(p)
-	if not Config or not Config.PetIncome then return 0 end
-	return side(Config.PetIncome, p.S, p.Z, p.M) or 0
+	return nil
 end
 
 local rayParams = RaycastParams.new()
@@ -310,6 +291,106 @@ local function homePoint()
 	local dir = pen and Vector3.new(pen:GetPivot().Position.X, 0, pen:GetPivot().Position.Z) or Vector3.new(-50, 0, -20)
 	dir = dir.Magnitude > 1 and dir.Unit or Vector3.xAxis
 	return dir * 55
+end
+
+local function getPlotPosition()
+	local pen = myPen()
+	if pen then
+		local ok, cf = pcall(function() return pen:GetPivot() end)
+		if ok and cf then
+			return cf.Position + Vector3.new(0, 5, 0)
+		end
+	end
+	local h = homePoint()
+	return h + Vector3.new(0, 5, 0)
+end
+
+local function teleportToPlot()
+	local pos = getPlotPosition()
+	if pos then
+		place(pos)
+		State.Status = "Teleported to plot"
+		return true
+	end
+	return false
+end
+
+local function serverHopLowest()
+	task.spawn(function()
+		State.Status = "Searching lowest player server..."
+		local ok, res = pcall(function()
+			local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
+			return HttpService:JSONDecode(game:HttpGet(url))
+		end)
+		if not ok or type(res) ~= "table" or type(res.data) ~= "table" then
+			State.Status = "Server hop failed, retrying place..."
+			pcall(function() TeleportService:Teleport(game.PlaceId, player) end)
+			return
+		end
+		local best, bestCount = nil, math.huge
+		for _, s in ipairs(res.data) do
+			if s.id and s.id ~= game.JobId then
+				local cnt = tonumber(s.playing) or math.huge
+				if cnt < bestCount then
+					best, bestCount = s, cnt
+				end
+			end
+		end
+		if best then
+			State.Status = string.format("Hopping to %d-player server...", bestCount)
+			pcall(function()
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, player)
+			end)
+		else
+			State.Status = "No other server found"
+		end
+	end)
+end
+
+-- ===== Equip Best Pet loop =====
+local function runEquipBestPetLoop()
+	if M.runningEquip then return end
+	M.runningEquip = true
+	while State.EquipBest and State.Alive do
+		pcall(function()
+			invokeRemote("PetAction", "PenBest")
+		end)
+		waitWithCancel(function() return State.EquipBest and State.Alive end, CONFIG.EquipBestDelay)
+	end
+	M.runningEquip = false
+end
+
+-- ===== Auto Grow Wings loop: teleport to plot -> Molt =====
+local function runAutoGrowWingsLoop()
+	if M.runningGrow then return end
+	M.runningGrow = true
+	while State.AutoGrow and State.Alive do
+		pcall(function()
+			teleportToPlot()
+		end)
+		waitWithCancel(function() return State.AutoGrow and State.Alive end, 0.15)
+		pcall(function()
+			local molt = getMoltRemote()
+			if not molt then return end
+			if molt:IsA("RemoteEvent") then
+				molt:FireServer()
+			elseif molt:IsA("RemoteFunction") then
+				molt:InvokeServer()
+			end
+		end)
+		waitWithCancel(function() return State.AutoGrow and State.Alive end, CONFIG.GrowWingsDelay)
+	end
+	M.runningGrow = false
+end
+
+local function rarityOf(species)
+	local s = Config and Config.Species and Config.Species[species]
+	return (s and s.Rarity) or "Common"
+end
+local function isMutated(m) return m ~= nil and m ~= "" and m ~= "None" end
+local function petIncome(p)
+	if not Config or not Config.PetIncome then return 0 end
+	return side(Config.PetIncome, p.S, p.Z, p.M) or 0
 end
 
 local function climbCost(y)
@@ -692,6 +773,40 @@ local function rowToggle(parent, title, desc, stateKey, order, onChanged)
 	return row
 end
 
+local function rowButton(parent, title, desc, order, onClick)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = COL.row,
+		BorderSizePixel = 0, LayoutOrder = order,
+	}, parent)
+	corner(row, 7)
+	strokeOf(row, COL.rowStroke, 1, 0.2)
+
+	new("TextLabel", {
+		Size = UDim2.new(1, -86, 0, 16), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1,
+		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	if desc and desc ~= "" then
+		new("TextLabel", {
+			Size = UDim2.new(1, -86, 0, 13), Position = UDim2.new(0, 10, 0, 21), BackgroundTransparency = 1,
+			Text = desc, TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, row)
+	end
+
+	local btn = new("TextButton", {
+		Size = UDim2.fromOffset(44, 22), Position = UDim2.new(1, -52, 0.5, -11),
+		BackgroundColor3 = COL.blue, BorderSizePixel = 0, Text = "GO",
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
+	}, row)
+	corner(btn, 6)
+
+	btn.MouseButton1Click:Connect(function()
+		if onClick then pcall(onClick) end
+	end)
+	registerRow(row, title)
+	return row
+end
+
 local function updateRarityCount()
 	if M.rarityCount and M.rarityCount.Parent then
 		local c = 0
@@ -981,8 +1096,15 @@ buildUI = function()
 	end)
 	connect(closeBtn.MouseButton1Click, showConfirm)
 
-	-- MAIN PAGE
-	local mainCols = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, mainPage)
+	-- MAIN PAGE (scrollable)
+	local mainCols = new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 2,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, mainPage)
 	local left = new("Frame", {
 		Size = UDim2.new(0.5, -5, 0, 0), Position = UDim2.new(0, 0, 0, 0),
 		BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y,
@@ -1002,11 +1124,21 @@ buildUI = function()
 	makeSection(left, "Pets", lorder())
 	rowToggle(left, "Auto Catch", "Catches wild pets matching checked rarities", "AutoCatch", lorder())
 
+	makeSection(left, "Plot & Server", lorder())
+	rowButton(left, "Teleport to Plot", "Teleports to your pen/plot", lorder(), function()
+		teleportToPlot()
+		print("[Paul Hub] Teleported to plot")
+	end)
+	rowButton(left, "Server Hop (Lowest)", "Hops to lowest player server", lorder(), function()
+		serverHopLowest()
+		print("[Paul Hub] Server hop lowest")
+	end)
+
 	makeSection(right, "Wings & Equip", rorder())
 	rowToggle(right, "Equip Best Pet", "Equips your best pet every few seconds", "EquipBest", rorder(), function(on)
 		if on then task.spawn(runEquipBestPetLoop) end
 	end)
-	rowToggle(right, "Auto Grow Wings", "Fires Molt every 1 second", "AutoGrow", rorder(), function(on)
+	rowToggle(right, "Auto Grow Wings", "TP to plot + Remotes.Molt every 1s", "AutoGrow", rorder(), function(on)
 		if on then task.spawn(runAutoGrowWingsLoop) end
 	end)
 
