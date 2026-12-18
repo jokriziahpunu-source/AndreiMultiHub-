@@ -75,6 +75,7 @@ local function fire(...)
 	end)
 end
 
+-- ===== Speed =====
 local function applySpeed()
 	local ch = LP.Character
 	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
@@ -83,6 +84,7 @@ local function applySpeed()
 	end
 end
 
+-- ===== FPS Boost =====
 local function setFpsBoost(on)
 	if on then
 		if not fpsSaved then
@@ -123,6 +125,7 @@ local function setFpsBoost(on)
 	end
 end
 
+-- ===== game loops =====
 local function throwLoop()
 	if M.busy.throw then return end
 	M.busy.throw = true
@@ -210,6 +213,7 @@ local function upgradeLoop()
 	end)
 end
 
+-- ===== Auto Claim Rewards / Index =====
 local CLAIM_WORDS = {"claim", "collect", "redeem", "receive"}
 local PANEL_WORDS_REWARD = {"reward", "daily", "quest", "mission", "milestone", "gift", "bonus", "login", "pass", "free"}
 local PANEL_WORDS_INDEX = {"index", "book", "dex", "collection", "album", "compendium", "discover", "pokedex"}
@@ -474,27 +478,27 @@ local function runClaimIndexLoop()
 	M.busy.claimIndex = false
 end
 
+-- ===== colors (WHITE inside, LIGHT BLUE edge, dark readable text — Grow Wings style) =====
 local COL = {
-	bg = Color3.fromRGB(10, 16, 32),
-	side = Color3.fromRGB(8, 12, 26),
-	top = Color3.fromRGB(12, 20, 40),
-	row = Color3.fromRGB(18, 30, 58),
-	trackOff = Color3.fromRGB(32, 48, 84),
-	text = Color3.fromRGB(255, 255, 255),
-	dim = Color3.fromRGB(160, 185, 220),
+	bg = Color3.fromRGB(255, 255, 255),
+	side = Color3.fromRGB(245, 250, 255),
+	top = Color3.fromRGB(240, 248, 255),
+	row = Color3.fromRGB(241, 247, 255),
+	rowStroke = Color3.fromRGB(186, 230, 253),
+	trackOff = Color3.fromRGB(203, 224, 245),
+	text = Color3.fromRGB(12, 28, 62),
+	dim = Color3.fromRGB(71, 96, 136),
 	lightBlue = Color3.fromRGB(125, 211, 252),
 	blue = Color3.fromRGB(56, 189, 248),
 	deep = Color3.fromRGB(37, 99, 235),
 	navy = Color3.fromRGB(14, 44, 112),
-	red = Color3.fromRGB(200, 60, 70),
+	red = Color3.fromRGB(220, 60, 75),
 	discord = Color3.fromRGB(88, 101, 242),
-	green = Color3.fromRGB(74, 222, 128),
+	green = Color3.fromRGB(22, 163, 74),
 	white = Color3.fromRGB(255, 255, 255),
-	silver = Color3.fromRGB(196, 208, 224),
-	silverHi = Color3.fromRGB(248, 252, 255),
-	silverLo = Color3.fromRGB(110, 128, 152),
 }
 
+-- ===== helpers =====
 local function new(class, props, parent)
 	local o = Instance.new(class)
 	for k, v in pairs(props or {}) do o[k] = v end
@@ -560,6 +564,7 @@ local function drag(handle, target, onClick)
 	end))
 end
 
+-- LOGO: white inside, full-bleed cropped picture, rotating light blue ring + glow
 local function makeLogo(parent, size)
 	local root = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
@@ -572,7 +577,7 @@ local function makeLogo(parent, size)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(size * 1.45, size * 1.45),
 		BackgroundColor3 = COL.lightBlue,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0.6,
 		BorderSizePixel = 0,
 		ZIndex = 0,
 	}, root)
@@ -589,7 +594,7 @@ local function makeLogo(parent, size)
 
 	local b = new("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = COL.white,
+		BackgroundColor3 = COL.bg,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		ClipsDescendants = true,
@@ -616,7 +621,6 @@ local function makeLogo(parent, size)
 		BackgroundTransparency = 1,
 		Image = "rbxthumb://type=Asset&id=" .. LOGO_ID .. "&w=150&h=150",
 		ScaleType = Enum.ScaleType.Crop,
-		ImageColor3 = Color3.fromRGB(255, 255, 255),
 		ZIndex = 3,
 	}, b)
 	local imgCorner = Instance.new("UICorner")
@@ -645,7 +649,7 @@ local function makeSection(parent, title, order)
 	corner(bar, 2)
 	new("TextLabel", {
 		Size = UDim2.new(1, -12, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
-		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = title, TextColor3 = COL.navy, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
 	}, f)
 	return f
 end
@@ -664,7 +668,7 @@ local function addPin(row)
 	pin.MouseButton1Click:Connect(function()
 		pinned = not pinned
 		pin.Text = pinned and "★" or "☆"
-		pin.TextColor3 = pinned and COL.lightBlue or COL.dim
+		pin.TextColor3 = pinned and COL.deep or COL.dim
 	end)
 	return pin
 end
@@ -675,11 +679,11 @@ local function rowToggle(parent, title, desc, key, order, onToggle, getState)
 		BorderSizePixel = 0, LayoutOrder = order,
 	}, parent)
 	corner(row, 7)
-	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(row, COL.rowStroke, 1, 0.2)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -86, 0, 16), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1,
-		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 
 	if desc and desc ~= "" then
@@ -699,7 +703,7 @@ local function rowToggle(parent, title, desc, key, order, onToggle, getState)
 	corner(trackBtn, 9)
 	local knob = new("Frame", {
 		Size = UDim2.fromOffset(12, 12), Position = UDim2.new(0, 3, 0.5, -6),
-		BackgroundColor3 = COL.text, BorderSizePixel = 0,
+		BackgroundColor3 = COL.white, BorderSizePixel = 0,
 	}, trackBtn)
 	corner(knob, 6)
 
@@ -726,7 +730,7 @@ local function rowSelect(parent, title, options, default, order, onChange)
 		BorderSizePixel = 0, LayoutOrder = order,
 	}, parent)
 	corner(row, 7)
-	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(row, COL.rowStroke, 1, 0.2)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -140, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
@@ -738,7 +742,7 @@ local function rowSelect(parent, title, options, default, order, onChange)
 		BackgroundColor3 = COL.side, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
 	}, row)
 	corner(btn, 6)
-	stroke(btn, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(btn, COL.rowStroke, 1, 0.2)
 
 	local txt = new("TextLabel", {
 		Size = UDim2.new(1, -22, 1, 0), Position = UDim2.new(0, 8, 0, 0), BackgroundTransparency = 1,
@@ -796,7 +800,7 @@ local function rowSelect(parent, title, options, default, order, onChange)
 			ZIndex = 200,
 		}, gui)
 		corner(p, 8)
-		stroke(p, COL.lightBlue, 1.5, 0.1)
+		lightStroke(p, 1.5, 0.05)
 
 		local list = new("ScrollingFrame", {
 			Size = UDim2.new(1, -8, 1, -8),
@@ -850,7 +854,7 @@ local function addSlider(parent, title, minV, maxV, defV, unit, order, onChanged
 		BorderSizePixel = 0, LayoutOrder = order,
 	}, parent)
 	corner(row, 7)
-	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(row, COL.rowStroke, 1, 0.2)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -110, 0, 20), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1,
@@ -858,7 +862,7 @@ local function addSlider(parent, title, minV, maxV, defV, unit, order, onChanged
 	}, row)
 	local valLbl = new("TextLabel", {
 		Size = UDim2.fromOffset(70, 20), Position = UDim2.new(1, -136, 0, 4), BackgroundTransparency = 1,
-		Text = tostring(defV) .. " " .. (unit or ""), TextColor3 = COL.text, Font = Enum.Font.GothamMedium,
+		Text = tostring(defV) .. " " .. (unit or ""), TextColor3 = COL.deep, Font = Enum.Font.GothamBold,
 		TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
 	}, row)
 
@@ -889,7 +893,7 @@ local function addSlider(parent, title, minV, maxV, defV, unit, order, onChanged
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(10, 10),
 		Position = UDim2.new((defV - minV) / math.max(maxV - minV, 1), 0, 0.5, 0),
-		BackgroundColor3 = COL.text, BorderSizePixel = 0,
+		BackgroundColor3 = COL.white, BorderSizePixel = 0,
 	}, barTrack)
 	corner(thumb, 5)
 
@@ -943,7 +947,7 @@ local function rowActionButton(parent, title, desc, order, onClick, btnText)
 		BorderSizePixel = 0, LayoutOrder = order,
 	}, parent)
 	corner(row, 7)
-	stroke(row, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(row, COL.rowStroke, 1, 0.2)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -100, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
@@ -960,7 +964,7 @@ local function rowActionButton(parent, title, desc, order, onClick, btnText)
 	local btn = new("TextButton", {
 		Size = UDim2.fromOffset(80, 26), Position = UDim2.new(1, -90, 0.5, -13),
 		BackgroundColor3 = COL.blue, BorderSizePixel = 0, Text = btnText or "RUN",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
 	}, row)
 	corner(btn, 6)
 
@@ -1023,8 +1027,8 @@ build = function()
 	local H = math.clamp(math.floor(vp.Y * 0.72), 320, 390)
 
 	local confirmGui = new("Frame", {
-		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-		BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 300,
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 25, 50),
+		BackgroundTransparency = 0.55, BorderSizePixel = 0, Visible = false, ZIndex = 300,
 	}, gui)
 	local confirmBox = new("Frame", {
 		Size = UDim2.fromOffset(310, 136), Position = UDim2.new(0.5, -155, 0.5, -68),
@@ -1036,14 +1040,14 @@ build = function()
 	new("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 52), Position = UDim2.new(0, 12, 0, 16),
 		BackgroundTransparency = 1, Text = "Are you sure you want to close the script?",
-		TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 13,
+		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 13,
 		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 302,
 	}, confirmBox)
 
 	local yesBtn = new("TextButton", {
 		Size = UDim2.fromOffset(115, 32), Position = UDim2.new(0, 28, 1, -46),
 		BackgroundColor3 = COL.red, BorderSizePixel = 0, Text = "Yes",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 302,
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, ZIndex = 302,
 	}, confirmBox)
 	corner(yesBtn, 6)
 	local noBtn = new("TextButton", {
@@ -1078,14 +1082,14 @@ build = function()
 
 	local miniRestore = new("TextButton", {
 		Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -52, 0.5, -11),
-		BackgroundColor3 = COL.trackOff, BorderSizePixel = 0, Text = "+",
+		BackgroundColor3 = COL.row, BorderSizePixel = 0, Text = "+",
 		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = false,
 	}, mini)
 	corner(miniRestore, 5)
 	local miniClose = new("TextButton", {
 		Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -26, 0.5, -11),
 		BackgroundColor3 = COL.red, BorderSizePixel = 0, Text = "x",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
 	}, mini)
 	corner(miniClose, 5)
 
@@ -1104,45 +1108,42 @@ build = function()
 		BackgroundColor3 = COL.bg, BorderSizePixel = 0,
 	}, gui)
 	corner(main, 12)
-	lightStroke(main, 1.5, 0.2)
+	lightStroke(main, 2, 0.05)
 	M.main = main
 
-	-- SILVER SHINY EDGE BAR (thicker 6px, metallic gradient + bright sweep)
+	-- LIGHT BLUE SHINY EDGE BAR (thick 6px, Grow Wings palette + white sweep)
 	local edgeBar = new("Frame", {
 		Size = UDim2.new(0, 6, 1, -16), Position = UDim2.new(0, 0, 0, 8),
-		BackgroundColor3 = COL.silver, BorderSizePixel = 0, ZIndex = 5,
+		BackgroundColor3 = COL.lightBlue, BorderSizePixel = 0, ZIndex = 5,
 		ClipsDescendants = true,
 	}, main)
 	corner(edgeBar, 3)
 
 	local edgeGrad = Instance.new("UIGradient")
 	edgeGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(245, 250, 255)),
-		ColorSequenceKeypoint.new(0.18, Color3.fromRGB(180, 196, 216)),
-		ColorSequenceKeypoint.new(0.38, Color3.fromRGB(240, 248, 255)),
-		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(120, 138, 162)),
-		ColorSequenceKeypoint.new(0.72, Color3.fromRGB(214, 226, 242)),
-		ColorSequenceKeypoint.new(0.88, Color3.fromRGB(160, 176, 198)),
-		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(245, 250, 255)),
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(224, 242, 254)),
+		ColorSequenceKeypoint.new(0.18, Color3.fromRGB(125, 211, 252)),
+		ColorSequenceKeypoint.new(0.38, Color3.fromRGB(186, 230, 253)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(56, 189, 248)),
+		ColorSequenceKeypoint.new(0.72, Color3.fromRGB(125, 211, 252)),
+		ColorSequenceKeypoint.new(0.88, Color3.fromRGB(37, 99, 235)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(224, 242, 254)),
 	})
 	edgeGrad.Rotation = 90
 	edgeGrad.Parent = edgeBar
 
-	-- bright center core (2px) for metallic silver look
 	new("Frame", {
 		Size = UDim2.new(0, 2, 1, 0), Position = UDim2.new(0.5, -1, 0, 0),
 		BackgroundColor3 = COL.white, BorderSizePixel = 0,
-		BackgroundTransparency = 0.2, ZIndex = 5,
+		BackgroundTransparency = 0.25, ZIndex = 5,
 	}, edgeBar)
 
-	-- subtle inner edge highlight on the right
 	new("Frame", {
 		Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, -1, 0, 0),
-		BackgroundColor3 = Color3.fromRGB(210, 225, 245), BorderSizePixel = 0,
-		BackgroundTransparency = 0.55, ZIndex = 5,
+		BackgroundColor3 = Color3.fromRGB(186, 230, 253), BorderSizePixel = 0,
+		BackgroundTransparency = 0.5, ZIndex = 5,
 	}, edgeBar)
 
-	-- moving bright shine band
 	local edgeShine = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 80),
 		Position = UDim2.new(0, 0, 0, -90),
@@ -1177,14 +1178,14 @@ build = function()
 	corner(side, 12)
 	local sDiv = new("Frame", {
 		Size = UDim2.new(0, 1.5, 1, -16), Position = UDim2.new(1, -1, 0, 8),
-		BackgroundColor3 = COL.silver, BorderSizePixel = 0,
+		BackgroundColor3 = COL.lightBlue, BorderSizePixel = 0,
 	}, side)
 	pcall(function()
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(200, 214, 232)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(186, 230, 253)),
 			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 158, 184)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 189, 248)),
 		})
 		g.Rotation = 90
 		g.Parent = sDiv
@@ -1195,12 +1196,12 @@ build = function()
 	headLogo.Position = UDim2.new(0, 8, 0.5, -13)
 	new("TextLabel", {
 		Size = UDim2.new(1, -40, 0, 16), Position = UDim2.new(0, 38, 0, 8), BackgroundTransparency = 1,
-		Text = "THROW EGG", TextColor3 = COL.lightBlue, Font = Enum.Font.GothamBlack, TextSize = 11,
+		Text = "THROW EGG", TextColor3 = COL.navy, Font = Enum.Font.GothamBlack, TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
 	new("TextLabel", {
 		Size = UDim2.new(1, -40, 0, 12), Position = UDim2.new(0, 38, 0, 24), BackgroundTransparency = 1,
-		Text = "INTO SPACE", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 8,
+		Text = "INTO SPACE", TextColor3 = COL.deep, Font = Enum.Font.GothamBold, TextSize = 8,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, sideHead)
 
@@ -1212,9 +1213,10 @@ build = function()
 		for k, b in pairs(tabBtns) do
 			local on = (k == key)
 			b.BackgroundColor3 = on and COL.blue or COL.row
+			b.UIStroke.Color = on and COL.deep or COL.rowStroke
 			for _, c in ipairs(b:GetChildren()) do
 				if c:IsA("TextLabel") then
-					c.TextColor3 = on and COL.text or COL.dim
+					c.TextColor3 = on and Color3.new(1, 1, 1) or COL.text
 				end
 			end
 		end
@@ -1227,15 +1229,16 @@ build = function()
 			BackgroundColor3 = COL.row, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
 		}, side)
 		corner(btn, 6)
+		stroke(btn, COL.rowStroke, 1, 0)
 		new("TextLabel", {
 			Size = UDim2.fromOffset(22, 32), Position = UDim2.new(0, 6, 0, 0),
-			BackgroundTransparency = 1, Text = icon, TextColor3 = COL.dim,
-			Font = Enum.Font.Gotham, TextSize = 12,
+			BackgroundTransparency = 1, Text = icon, TextColor3 = COL.deep,
+			Font = Enum.Font.GothamBold, TextSize = 12,
 		}, btn)
 		new("TextLabel", {
 			Size = UDim2.new(1, -32, 1, 0), Position = UDim2.new(0, 30, 0, 0),
-			BackgroundTransparency = 1, Text = label, TextColor3 = COL.dim,
-			Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundTransparency = 1, Text = label, TextColor3 = COL.text,
+			Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 		}, btn)
 
 		local page = new("Frame", {
@@ -1277,16 +1280,17 @@ build = function()
 		Font = Enum.Font.Gotham, TextSize = 10, ClearTextOnFocus = false,
 	}, topbar)
 	corner(searchBox, 6)
+	stroke(searchBox, COL.rowStroke, 1, 0.2)
 
 	local freeBadge = new("Frame", {
 		Size = UDim2.fromOffset(64, 24), Position = UDim2.new(1, -150, 0, 6),
-		BackgroundColor3 = COL.side, BorderSizePixel = 0,
+		BackgroundColor3 = COL.row, BorderSizePixel = 0,
 	}, topbar)
 	corner(freeBadge, 6)
-	stroke(freeBadge, COL.lightBlue, 1, 0.3)
+	stroke(freeBadge, COL.lightBlue, 1, 0.1)
 	new("TextLabel", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-		Text = "★ FREE", TextColor3 = COL.lightBlue, Font = Enum.Font.GothamBold, TextSize = 10,
+		Text = "★ FREE", TextColor3 = COL.deep, Font = Enum.Font.GothamBlack, TextSize = 10,
 	}, freeBadge)
 
 	local minBtn = new("TextButton", {
@@ -1295,10 +1299,11 @@ build = function()
 		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = false,
 	}, topbar)
 	corner(minBtn, 5)
+	stroke(minBtn, COL.rowStroke, 1, 0.2)
 	local closeBtn = new("TextButton", {
 		Size = UDim2.fromOffset(24, 22), Position = UDim2.new(1, -50, 0, 7),
-		BackgroundColor3 = COL.row, BorderSizePixel = 0, Text = "x",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
+		BackgroundColor3 = COL.red, BorderSizePixel = 0, Text = "x",
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
 	}, topbar)
 	corner(closeBtn, 5)
 
@@ -1427,7 +1432,7 @@ build = function()
 		BorderSizePixel = 0, LayoutOrder = sorder(),
 	}, shaderList)
 	corner(shaderInfo, 7)
-	stroke(shaderInfo, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(shaderInfo, COL.rowStroke, 1, 0.2)
 	new("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
 		Text = "Source: rawscripts.net", TextColor3 = COL.dim, Font = Enum.Font.Gotham, TextSize = 10,
@@ -1448,21 +1453,21 @@ build = function()
 
 	local dcCard = new("Frame", { Size = UDim2.new(1, 0, 0, 88), BackgroundColor3 = COL.row, BorderSizePixel = 0, LayoutOrder = 1 }, dcList)
 	corner(dcCard, 7)
-	stroke(dcCard, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(dcCard, COL.rowStroke, 1, 0.2)
 	new("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 20), Position = UDim2.new(0, 10, 0, 8), BackgroundTransparency = 1,
-		Text = "Join our Discord", TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12,
+		Text = "Join our Discord", TextColor3 = COL.navy, Font = Enum.Font.GothamBold, TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, dcCard)
 	new("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 10, 0, 28), BackgroundTransparency = 1,
-		Text = DISCORD, TextColor3 = COL.lightBlue, Font = Enum.Font.GothamMedium, TextSize = 10,
+		Text = DISCORD, TextColor3 = COL.deep, Font = Enum.Font.GothamMedium, TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, dcCard)
 	local copyBtn = new("TextButton", {
 		Size = UDim2.fromOffset(140, 26), Position = UDim2.new(0, 10, 0, 52),
 		BackgroundColor3 = COL.discord, BorderSizePixel = 0, Text = "Copy Discord Link",
-		TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false,
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false,
 	}, dcCard)
 	corner(copyBtn, 6)
 	copyBtn.MouseButton1Click:Connect(function()
@@ -1477,20 +1482,20 @@ build = function()
 
 	local profCard = new("Frame", { Size = UDim2.new(1, 0, 0, 84), BackgroundColor3 = COL.row, BorderSizePixel = 0, LayoutOrder = 2 }, dcList)
 	corner(profCard, 7)
-	stroke(profCard, Color3.fromRGB(34, 52, 92), 1, 0.3)
+	stroke(profCard, COL.rowStroke, 1, 0.2)
 	local avatar = new("ImageLabel", {
 		Size = UDim2.fromOffset(58, 58), Position = UDim2.new(0, 12, 0.5, -29),
-		BackgroundColor3 = COL.trackOff, BorderSizePixel = 0, Image = "",
+		BackgroundColor3 = COL.top, BorderSizePixel = 0, Image = "",
 	}, profCard)
 	corner(avatar, 8)
 	new("TextLabel", {
 		Size = UDim2.new(1, -84, 0, 18), Position = UDim2.new(0, 78, 0, 14), BackgroundTransparency = 1,
-		Text = LP.DisplayName or LP.Name, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 12,
+		Text = LP.DisplayName or LP.Name, TextColor3 = COL.navy, Font = Enum.Font.GothamBold, TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, profCard)
 	new("TextLabel", {
 		Size = UDim2.new(1, -84, 0, 16), Position = UDim2.new(0, 78, 0, 33), BackgroundTransparency = 1,
-		Text = "@" .. LP.Name, TextColor3 = COL.lightBlue, Font = Enum.Font.GothamMedium, TextSize = 10,
+		Text = "@" .. LP.Name, TextColor3 = COL.deep, Font = Enum.Font.GothamMedium, TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, profCard)
 	new("TextLabel", {
