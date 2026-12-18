@@ -26,7 +26,6 @@ _G.Equip = _G.Equip or false
 _G.Train = _G.Train or false
 _G.Upgrade = _G.Upgrade or false
 _G.FpsBoost = _G.FpsBoost or false
-_G.ClaimRewards = _G.ClaimRewards or false
 _G.ClaimIndex = _G.ClaimIndex or false
 
 local M = {
@@ -39,10 +38,18 @@ local M = {
 	building = false,
 	rows = {},
 	closeDropdown = nil,
+	pinnedSet = {},
+	pinnedOrder = {},
+	toggleFns = {},
+	pinPanel = nil,
+	pinList = nil,
+	refreshPins = nil,
+	statusLbl = nil,
+	statusText = "Idle",
 }
 
 local targetSpeed = _G.Speed or 16
-local throwMode = "Lucky"
+local throwMode = "Perfect"
 local fpsSaved = nil
 local fpsSavedPost = {}
 
@@ -59,6 +66,14 @@ local function dropConns()
 	end
 	M.conns = {}
 	M.rows = {}
+end
+
+local function setStatus(text)
+	M.statusText = tostring(text)
+	if M.statusLbl and M.statusLbl.Parent then
+		M.statusLbl.Text = "Status: " .. M.statusText
+	end
+	if M.refreshPins then pcall(M.refreshPins) end
 end
 
 local function getAct()
@@ -86,6 +101,7 @@ end
 
 -- ===== FPS Boost =====
 local function setFpsBoost(on)
+	_G.FpsBoost = on
 	if on then
 		if not fpsSaved then
 			local q
@@ -143,15 +159,19 @@ local function throwLoop()
 							fire("throw", { t = 99, frame = 1, lucky = false })
 						elseif throwMode == "Normal" then
 							fire("throw", { t = 50, frame = 1, lucky = false })
+						elseif throwMode == "Lucky" then
+							fire("throw", { t = 99, frame = 1, lucky = true })
 						else
 							fire("throw", { t = 99, frame = 1, lucky = true })
 						end
 					end
 				end
 			end)
+			setStatus(_G.Throw and ("Auto Throw · " .. throwMode) or "Idle")
 			task.wait(1)
 		end
 		M.busy.throw = false
+		setStatus("Idle")
 	end)
 end
 
@@ -213,46 +233,65 @@ local function upgradeLoop()
 	end)
 end
 
--- ===== Auto Claim Rewards / Index =====
-local CLAIM_WORDS = {"claim", "collect", "redeem", "receive"}
-local PANEL_WORDS_REWARD = {"reward", "daily", "quest", "mission", "milestone", "gift", "bonus", "login", "pass", "free"}
-local PANEL_WORDS_INDEX = {"index", "book", "dex", "collection", "album", "compendium", "discover", "pokedex"}
-
-local function getAllContainers()
+-- ===== Auto Claim Index =====
+local function getGuiContainers()
 	local out = {}
 	local pg = LP:FindFirstChild("PlayerGui")
 	if pg then table.insert(out, pg) end
 	local ok, cg = pcall(function() return game:GetService("CoreGui") end)
 	if ok and cg then table.insert(out, cg) end
-	table.insert(out, workspace)
 	return out
 end
 
-local function instText(inst)
-	if not inst then return "" end
+local function buttonText(d)
 	local parts = {}
-	if inst:IsA("TextButton") or inst:IsA("TextLabel") then
-		parts[#parts + 1] = inst.Text or ""
+	if d:IsA("TextButton") and d.Text and d.Text ~= "" then
+		parts[#parts + 1] = d.Text
 	end
-	parts[#parts + 1] = inst.Name or ""
-	for _, c in ipairs(inst:GetChildren()) do
-		if c:IsA("TextLabel") then
-			parts[#parts + 1] = c.Text or ""
+	if d.Name and d.Name ~= "" then
+		parts[#parts + 1] = d.Name
+	end
+	for _, c in ipairs(d:GetChildren()) do
+		if c:IsA("TextLabel") and c.Text and c.Text ~= "" then
+			parts[#parts + 1] = c.Text
 		end
 	end
-	return table.concat(parts, " "):lower()
+	return (table.concat(parts, " "):lower():gsub("%s+", " "))
 end
 
-local function ancestryLower(inst, depth)
-	depth = depth or 8
-	local parts = {}
-	local cur = inst
-	for _ = 1, depth do
-		if not cur then break end
-		parts[#parts + 1] = cur.Name or ""
-		cur = cur.Parent
+local function isClaimAllText(t)
+	if t:find("claim all", 1, true) then return true end
+	if t:find("claimall", 1, true) then return true end
+	if t:find("sell", 1, true) then return false end
+	if t:find("claim", 1, true) then return true end
+	return false
+end
+
+local function findClaimAllButton()
+	for _, container in ipairs(getGuiContainers()) do
+		for _, d in ipairs(container:GetDescendants()) do
+			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
+				if isClaimAllText(buttonText(d)) then
+					return d
+				end
+			end
+		end
 	end
-	return table.concat(parts, " "):lower()
+	return nil
+end
+
+local function findIndexOpener()
+	for _, container in ipairs(getGuiContainers()) do
+		for _, d in ipairs(container:GetDescendants()) do
+			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
+				local t = buttonText(d)
+				if t == "index" or (t:find("index", 1, true) and not t:find("claim", 1, true) and #t <= 28) then
+					return d
+				end
+			end
+		end
+	end
+	return nil
 end
 
 local function fireButton(btn)
@@ -260,90 +299,10 @@ local function fireButton(btn)
 	pcall(function() btn.Activated:Fire() end)
 end
 
-local function matchesList(text, words)
-	for _, w in ipairs(words) do
-		if text:find(w, 1, true) then return true end
-	end
-	return false
-end
-
-local function hasClaimText(txt)
-	for _, w in ipairs(CLAIM_WORDS) do
-		if txt:find(w, 1, true) then return true end
-	end
-	return false
-end
-
-local function panelWordsFor(mode)
-	return mode == "reward" and PANEL_WORDS_REWARD or PANEL_WORDS_INDEX
-end
-
-local function clickClaims(mode)
-	local clicked = 0
-	local pw = panelWordsFor(mode)
-	for _, container in ipairs(getAllContainers()) do
-		for _, d in ipairs(container:GetDescendants()) do
-			if d:IsA("TextButton") or d:IsA("ImageButton") then
-				local txt = instText(d)
-				if hasClaimText(txt) then
-					local anc = ancestryLower(d, 8)
-					if matchesList(anc, pw) then
-						fireButton(d)
-						clicked = clicked + 1
-						task.wait(0.02)
-					end
-				end
-			end
-		end
-	end
-	return clicked
-end
-
-local function hasPanelOpen(mode)
-	local pw = panelWordsFor(mode)
-	for _, container in ipairs(getAllContainers()) do
-		for _, d in ipairs(container:GetDescendants()) do
-			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
-				local txt = instText(d)
-				if hasClaimText(txt) then
-					local anc = ancestryLower(d, 8)
-					if matchesList(anc, pw) then return true end
-				end
-			end
-		end
-	end
-	return false
-end
-
-local function openPanel(mode)
-	local pw = panelWordsFor(mode)
-	local opened = 0
-	for _, container in ipairs(getAllContainers()) do
-		for _, d in ipairs(container:GetDescendants()) do
-			if (d:IsA("TextButton") or d:IsA("ImageButton")) and d.Visible then
-				local txt = instText(d)
-				if not hasClaimText(txt) and matchesList(txt, pw) then
-					fireButton(d)
-					opened = opened + 1
-					task.wait(0.05)
-				end
-			end
-		end
-	end
-	return opened
-end
-
-local REWARD_ACT_NAMES = {
-	"claimReward", "claimRewards", "claimAllRewards", "claimAll",
-	"claimDaily", "claimDailyReward", "claimLogin", "claimGift", "claimBonus",
-	"claimQuest", "claimQuests", "claimQuestReward",
-	"claimMilestone", "claimMilestones",
-}
 local INDEX_ACT_NAMES = {
 	"claimIndex", "claimAllIndex", "indexClaim", "claimBook", "claimDex",
 	"claimCollection", "claimDiscover", "claimPokedex", "claimCompendium",
 }
-local REWARD_REMOTE_WORDS = {"claimreward", "claim_reward", "rewardclaim", "claimdaily", "claimdailyreward", "claimgift", "claimquest", "claimmilestone"}
 local INDEX_REMOTE_WORDS = {"claimindex", "claim_index", "indexclaim", "claimbook", "claimdex", "claimcollection"}
 
 local actLastFired = {}
@@ -399,86 +358,42 @@ local function tryFireRemotesByKeyword(words, minInterval)
 	return fired
 end
 
-local function tryPrompts(mode)
-	local pw = panelWordsFor(mode)
-	local fired = false
-	for _, d in ipairs(workspace:GetDescendants()) do
-		if d:IsA("ProximityPrompt") and d.Enabled then
-			local own = ((d.ActionText or "") .. " " .. (d.ObjectText or "") .. " " .. d.Name):lower()
-			if hasClaimText(own) then
-				local p = d.Parent
-				local anc = p and ancestryLower(p, 6) or ""
-				if matchesList(anc, pw) and typeof(fireproximityprompt) == "function" then
-					pcall(fireproximityprompt, d)
-					fired = true
-				end
-			end
-		end
-	end
-	return fired
-end
-
-local function runClaimRewardsLoop()
-	if M.busy.claimRewards then return end
-	M.busy.claimRewards = true
-	local first = true
-	while _G.ClaimRewards and M.alive do
-		pcall(function()
-			local clicked = clickClaims("reward")
-			if clicked > 0 then
-				print("[Paul Hub] Claimed rewards:", clicked)
-			end
-			if first or not hasPanelOpen("reward") then
-				first = false
-				local opened = openPanel("reward")
-				if opened > 0 then
-					task.wait(0.35)
-					clicked = clickClaims("reward")
-					if clicked > 0 then
-						print("[Paul Hub] Claimed rewards after open:", clicked)
-					end
-				end
-			end
-			tryPrompts("reward")
-			tryFireActActions(REWARD_ACT_NAMES, 4)
-			tryFireRemotesByKeyword(REWARD_REMOTE_WORDS, 4)
-		end)
-		task.wait(1.5)
-	end
-	M.busy.claimRewards = false
-end
-
 local function runClaimIndexLoop()
 	if M.busy.claimIndex then return end
 	M.busy.claimIndex = true
-	local first = true
+	local lastOpen = 0
 	while _G.ClaimIndex and M.alive do
 		pcall(function()
-			local clicked = clickClaims("index")
-			if clicked > 0 then
-				print("[Paul Hub] Claimed index:", clicked)
-			end
-			if first or not hasPanelOpen("index") then
-				first = false
-				local opened = openPanel("index")
-				if opened > 0 then
-					task.wait(0.35)
-					clicked = clickClaims("index")
-					if clicked > 0 then
-						print("[Paul Hub] Claimed index after open:", clicked)
+			local btn = findClaimAllButton()
+			if btn then
+				local label = btn.Text or btn.Name or "CLAIM ALL"
+				fireButton(btn)
+				print("[Paul Hub] Claim Index: clicked", label)
+			else
+				if os.clock() - lastOpen >= 1 then
+					lastOpen = os.clock()
+					local opener = findIndexOpener()
+					if opener then
+						fireButton(opener)
+						print("[Paul Hub] Claim Index: opened Index panel")
+						task.wait(0.35)
+						local btn2 = findClaimAllButton()
+						if btn2 then
+							fireButton(btn2)
+							print("[Paul Hub] Claim Index: clicked after open")
+						end
 					end
 				end
 			end
-			tryPrompts("index")
 			tryFireActActions(INDEX_ACT_NAMES, 4)
 			tryFireRemotesByKeyword(INDEX_REMOTE_WORDS, 4)
 		end)
-		task.wait(1.5)
+		task.wait(1.2)
 	end
 	M.busy.claimIndex = false
 end
 
--- ===== colors (WHITE inside, LIGHT BLUE edge, dark readable text — Grow Wings style) =====
+-- ===== colors =====
 local COL = {
 	bg = Color3.fromRGB(255, 255, 255),
 	side = Color3.fromRGB(245, 250, 255),
@@ -496,6 +411,14 @@ local COL = {
 	discord = Color3.fromRGB(88, 101, 242),
 	green = Color3.fromRGB(22, 163, 74),
 	white = Color3.fromRGB(255, 255, 255),
+}
+
+local XMAS_COLORS = {
+	Color3.fromRGB(255, 70, 70),
+	Color3.fromRGB(70, 220, 110),
+	Color3.fromRGB(255, 215, 80),
+	Color3.fromRGB(110, 180, 255),
+	Color3.fromRGB(255, 140, 200),
 }
 
 -- ===== helpers =====
@@ -564,7 +487,6 @@ local function drag(handle, target, onClick)
 	end))
 end
 
--- LOGO: white inside, full-bleed cropped picture, rotating light blue ring + glow
 local function makeLogo(parent, size)
 	local root = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
@@ -643,6 +565,74 @@ local function makeLogo(parent, size)
 	return root
 end
 
+-- CHRISTMAS LIGHTS (lower + horizontal oval bulbs)
+local function addChristmasLights(parent)
+	local container = new("Frame", {
+		Size = UDim2.new(1, -20, 0, 14),
+		Position = UDim2.new(0, 10, 0, -7),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 20,
+	}, parent)
+
+	new("Frame", {
+		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.new(0, 0, 0, 0),
+		BackgroundColor3 = Color3.fromRGB(25, 80, 45),
+		BorderSizePixel = 0,
+		ZIndex = 20,
+	}, container)
+
+	local bulbs = {}
+	local count = 16
+	for i = 1, count do
+		local col = XMAS_COLORS[((i - 1) % #XMAS_COLORS) + 1]
+		local x = (i - 0.5) / count
+		local bulb = new("Frame", {
+			Size = UDim2.fromOffset(13, 7),
+			Position = UDim2.new(x, 0, 0, 1),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundColor3 = col,
+			BorderSizePixel = 0,
+			ZIndex = 22,
+		}, container)
+		corner(bulb, 4)
+
+		local glow = new("Frame", {
+			Size = UDim2.fromOffset(22, 14),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = col,
+			BackgroundTransparency = 0.5,
+			BorderSizePixel = 0,
+			ZIndex = 21,
+		}, bulb)
+		corner(glow, 7)
+
+		table.insert(bulbs, { bulb = bulb, glow = glow, col = col })
+	end
+
+	task.spawn(function()
+		local ti = TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		while M.alive and container and container.Parent do
+			for _, b in ipairs(bulbs) do
+				if b.bulb and b.bulb.Parent then
+					local bright = math.random() > 0.45
+					local targetCol = bright and b.col or b.col:Lerp(Color3.new(1, 1, 1), 0.4)
+					TweenService:Create(b.bulb, ti, {
+						BackgroundColor3 = targetCol,
+						BackgroundTransparency = bright and 0 or 0.35,
+					}):Play()
+					TweenService:Create(b.glow, ti, {
+						BackgroundTransparency = bright and 0.35 or 0.85,
+					}):Play()
+				end
+			end
+			task.wait(0.55)
+		end
+	end)
+end
+
 local function makeSection(parent, title, order)
 	local f = new("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = order }, parent)
 	local bar = new("Frame", { Size = UDim2.fromOffset(3, 14), Position = UDim2.new(0, 0, 0, 4), BackgroundColor3 = COL.blue, BorderSizePixel = 0 }, f)
@@ -658,17 +648,30 @@ local function registerRow(row, lbl)
 	table.insert(M.rows, { row = row, label = lbl:lower() })
 end
 
-local function addPin(row)
+local function addPin(row, key)
 	local pin = new("TextButton", {
 		Size = UDim2.fromOffset(20, 20), Position = UDim2.new(1, -78, 0.5, -10),
 		BackgroundTransparency = 1, Text = "☆", TextColor3 = COL.dim,
 		Font = Enum.Font.GothamBold, TextSize = 15, AutoButtonColor = false,
 	}, row)
-	local pinned = false
-	pin.MouseButton1Click:Connect(function()
-		pinned = not pinned
+	local function renderPin()
+		local pinned = M.pinnedSet[key] == true
 		pin.Text = pinned and "★" or "☆"
 		pin.TextColor3 = pinned and COL.deep or COL.dim
+	end
+	renderPin()
+	pin.MouseButton1Click:Connect(function()
+		if M.pinnedSet[key] then
+			M.pinnedSet[key] = nil
+			for i, k in ipairs(M.pinnedOrder) do
+				if k == key then table.remove(M.pinnedOrder, i) break end
+			end
+		else
+			M.pinnedSet[key] = true
+			table.insert(M.pinnedOrder, key)
+		end
+		renderPin()
+		if M.refreshPins then pcall(M.refreshPins) end
 	end)
 	return pin
 end
@@ -694,7 +697,7 @@ local function rowToggle(parent, title, desc, key, order, onToggle, getState)
 		}, row)
 	end
 
-	addPin(row)
+	addPin(row, key)
 
 	local trackBtn = new("TextButton", {
 		Size = UDim2.fromOffset(34, 18), Position = UDim2.new(1, -44, 0.5, -9),
@@ -712,12 +715,27 @@ local function rowToggle(parent, title, desc, key, order, onToggle, getState)
 		TweenService:Create(trackBtn, TweenInfo.new(0.15), { BackgroundColor3 = on and COL.blue or COL.trackOff }):Play()
 		TweenService:Create(knob, TweenInfo.new(0.15), { Position = on and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6) }):Play()
 	end
-	trackBtn.MouseButton1Click:Connect(function()
-		on = not on
+
+	local function setState(v)
+		on = v == true
+		_G[key] = on
 		render()
-		if not getState then _G[key] = on end
 		print("[Paul Hub] " .. title .. ": " .. tostring(on))
 		if onToggle then pcall(onToggle, on) end
+		task.defer(function()
+			if M.refreshPins then pcall(M.refreshPins) end
+		end)
+	end
+
+	M.toggleFns[key] = {
+		toggle = function() setState(not on) end,
+		set = setState,
+		get = function() return on end,
+		title = title,
+	}
+
+	trackBtn.MouseButton1Click:Connect(function()
+		setState(not on)
 	end)
 	render()
 	registerRow(row, title)
@@ -734,7 +752,7 @@ local function rowSelect(parent, title, options, default, order, onChange)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -140, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
-		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 
 	local btn = new("TextButton", {
@@ -951,7 +969,7 @@ local function rowActionButton(parent, title, desc, order, onClick, btnText)
 
 	new("TextLabel", {
 		Size = UDim2.new(1, -100, 0, 16), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
-		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 	if desc and desc ~= "" then
 		new("TextLabel", {
@@ -982,6 +1000,7 @@ build = function()
 	M.building = true
 
 	dropConns()
+	M.toggleFns = {}
 	if M.gui and M.gui.Parent then pcall(function() M.gui:Destroy() end) end
 
 	local function hostGui(name)
@@ -1111,7 +1130,131 @@ build = function()
 	lightStroke(main, 2, 0.05)
 	M.main = main
 
-	-- LIGHT BLUE SHINY EDGE BAR (thick 6px, Grow Wings palette + white sweep)
+	addChristmasLights(main)
+
+	-- PINNED SHORTCUT PANEL
+	local pinPanel = new("Frame", {
+		Size = UDim2.fromOffset(160, 50),
+		Position = UDim2.new(1, -170, 0, 120),
+		BackgroundColor3 = COL.bg,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 260,
+	}, gui)
+	corner(pinPanel, 8)
+	lightStroke(pinPanel, 1.5, 0.1)
+	M.pinPanel = pinPanel
+
+	local pinHeader = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundColor3 = COL.top,
+		BorderSizePixel = 0,
+		ZIndex = 261,
+	}, pinPanel)
+	corner(pinHeader, 8)
+	new("TextLabel", {
+		Size = UDim2.new(1, -8, 1, 0),
+		Position = UDim2.new(0, 6, 0, 0),
+		BackgroundTransparency = 1,
+		Text = "PINNED SHORTCUTS",
+		TextColor3 = COL.navy,
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 262,
+	}, pinHeader)
+	drag(pinHeader, pinPanel)
+
+	local pinList = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 0, 22),
+		BackgroundTransparency = 1,
+		ZIndex = 261,
+	}, pinPanel)
+	M.pinList = pinList
+
+	M.refreshPins = function()
+		if not M.pinPanel or not M.pinPanel.Parent or not M.pinList then return end
+		for _, c in ipairs(M.pinList:GetChildren()) do
+			if c:IsA("GuiObject") then c:Destroy() end
+		end
+		local y = 0
+		local any = false
+		for _, key in ipairs(M.pinnedOrder) do
+			local data = M.toggleFns[key]
+			if data then
+				any = true
+				local on = data.get and data.get() or (_G[key] == true)
+				local item = new("TextButton", {
+					Size = UDim2.new(1, -8, 0, 40),
+					Position = UDim2.new(0, 4, 0, 4 + y),
+					BackgroundColor3 = on and COL.blue or COL.row,
+					BorderSizePixel = 0,
+					Text = "",
+					AutoButtonColor = false,
+					ZIndex = 262,
+				}, M.pinList)
+				corner(item, 6)
+				stroke(item, COL.rowStroke, 1, on and 0.1 or 0.2)
+
+				new("TextLabel", {
+					Size = UDim2.new(1, -44, 0, 16),
+					Position = UDim2.new(0, 6, 0, 4),
+					BackgroundTransparency = 1,
+					Text = data.title or key,
+					TextColor3 = on and Color3.new(1, 1, 1) or COL.text,
+					Font = Enum.Font.GothamBold,
+					TextSize = 10,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					ZIndex = 263,
+				}, item)
+
+				local subText = on and "ON" or "OFF"
+				if key == "Throw" then
+					subText = (on and "ON" or "OFF") .. " · " .. throwMode
+				end
+
+				new("TextLabel", {
+					Size = UDim2.new(1, -44, 0, 12),
+					Position = UDim2.new(0, 6, 0, 21),
+					BackgroundTransparency = 1,
+					Text = subText,
+					TextColor3 = on and Color3.fromRGB(224, 242, 254) or COL.dim,
+					Font = Enum.Font.Gotham,
+					TextSize = 8,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					ZIndex = 263,
+				}, item)
+
+				local track = new("Frame", {
+					Size = UDim2.fromOffset(26, 14),
+					Position = UDim2.new(1, -32, 0.5, -7),
+					BackgroundColor3 = on and COL.white or COL.trackOff,
+					BorderSizePixel = 0,
+					ZIndex = 263,
+				}, item)
+				corner(track, 7)
+				new("Frame", {
+					Size = UDim2.fromOffset(10, 10),
+					Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5),
+					BackgroundColor3 = on and COL.deep or COL.white,
+					BorderSizePixel = 0,
+					ZIndex = 264,
+				}, track)
+
+				item.MouseButton1Click:Connect(function()
+					if data.toggle then pcall(data.toggle) end
+				end)
+				y = y + 44
+			end
+		end
+		M.pinPanel.Visible = any
+		M.pinList.Size = UDim2.new(1, 0, 0, math.max(y, 1))
+		M.pinPanel.Size = UDim2.fromOffset(160, 22 + math.max(y, 1) + 6)
+	end
+
+	-- SHINY EDGE BAR
 	local edgeBar = new("Frame", {
 		Size = UDim2.new(0, 6, 1, -16), Position = UDim2.new(0, 0, 0, 8),
 		BackgroundColor3 = COL.lightBlue, BorderSizePixel = 0, ZIndex = 5,
@@ -1314,6 +1457,7 @@ build = function()
 	end))
 	track(closeBtn.MouseButton1Click:Connect(showConfirm))
 
+	-- MAIN PAGE
 	local mainCols = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, mainPage)
 	local left = new("Frame", {
 		Size = UDim2.new(0.5, -5, 0, 0), Position = UDim2.new(0, 0, 0, 0),
@@ -1333,10 +1477,28 @@ build = function()
 
 	makeSection(left, "Daily / Throw", lorder())
 	rowToggle(left, "Auto Throw", "Throws the egg into space", "Throw", lorder(), throwLoop)
-	rowSelect(left, "Throw Mode", { "Lucky", "Normal", "Fast" }, "Lucky", lorder(), function(v)
+	rowSelect(left, "Throw Mode", { "Perfect", "Lucky", "Normal", "Fast" }, "Perfect", lorder(), function(v)
 		throwMode = v
+		setStatus(_G.Throw and ("Auto Throw · " .. v) or "Idle")
 		print("[Paul Hub] Throw Mode:", v)
 	end)
+
+	makeSection(left, "Status", lorder())
+	M.statusLbl = new("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundColor3 = COL.row,
+		Text = "Status: Idle",
+		TextColor3 = COL.navy,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = lorder(),
+	}, left)
+	corner(M.statusLbl, 6)
+	stroke(M.statusLbl, COL.rowStroke, 1, 0.2)
+	local sPad = Instance.new("UIPadding")
+	sPad.PaddingLeft = UDim.new(0, 10)
+	sPad.Parent = M.statusLbl
 
 	makeSection(left, "Equip", lorder())
 	rowToggle(left, "Equip Best", "Equips your best pets", "Equip", lorder(), equipLoop)
@@ -1358,6 +1520,7 @@ build = function()
 		applySpeed()
 	end)
 
+	-- FARM PAGE
 	local farmList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1370,11 +1533,8 @@ build = function()
 	rowToggle(farmList, "x2 Train", "Uses curl bubble boosts", "Train", forder(), trainLoop)
 	rowToggle(farmList, "Upgrade All", "Buys the next trail upgrade", "Upgrade", forder(), upgradeLoop)
 
-	makeSection(farmList, "Rewards", forder())
-	rowToggle(farmList, "Auto Claim Rewards", "Opens reward panel + claims all", "ClaimRewards", forder(), function(on)
-		if on then task.spawn(runClaimRewardsLoop) end
-	end)
-	rowToggle(farmList, "Auto Claim Index", "Opens index + claims all", "ClaimIndex", forder(), function(on)
+	makeSection(farmList, "Index", forder())
+	rowToggle(farmList, "Auto Claim Index", "Opens Index + clicks CLAIM ALL", "ClaimIndex", forder(), function(on)
 		if on then task.spawn(runClaimIndexLoop) end
 	end)
 
@@ -1391,6 +1551,7 @@ build = function()
 		applySpeed()
 	end)
 
+	-- SHADER PAGE
 	local shaderList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1445,6 +1606,7 @@ build = function()
 		TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
 	}, shaderInfo)
 
+	-- DISCORD PAGE
 	local dcList = new("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1521,6 +1683,8 @@ build = function()
 
 	selectTab("main")
 	M.building = false
+	setStatus(_G.Throw and ("Auto Throw · " .. throwMode) or "Idle")
+	pcall(M.refreshPins)
 	print("[Paul Hub] ui ready")
 end
 
@@ -1530,9 +1694,11 @@ unload = function()
 	if _G.FpsBoost then pcall(setFpsBoost, false) end
 	if M.gui then pcall(function() M.gui:Destroy() end) end
 	M.gui, M.main, M.mini = nil, nil, nil
+	M.pinPanel, M.pinList, M.refreshPins, M.statusLbl = nil, nil, nil, nil
+	M.toggleFns = {}
 	_G.Throw, _G.Equip, _G.Train, _G.Upgrade = false, false, false, false
 	_G.FpsBoost, _G.AntiAfk = false, false
-	_G.ClaimRewards, _G.ClaimIndex = false, false
+	_G.ClaimIndex = false
 	_G.__PAULHUB_UNLOAD = nil
 end
 
